@@ -52,6 +52,6 @@
     addShortcut: async () => {}, updateShortcut: async () => {}, removeShortcut: async () => {}, fetchIcon: async () => null, systemAction: async () => {},
     setAudioOutput: async () => {}, setSystemVolume: async () => {}, adjustSystemVolume: async () => {}, artMode: () => {},
     onState: fn => listeners.state.push(fn), onNavigate: fn => { listeners.navigate.push(fn); if (params.get('page') === 'settings') setTimeout(() => fn('settings'), 50); },
-    onToast: () => {}, onNavVisible: () => {}, onAudioChanged: () => {}, onTvBack: () => {}, shellPage: () => {}, tvSettings: () => {},
+    onToast: () => {}, onNavVisible: () => {},
   };
 })();
