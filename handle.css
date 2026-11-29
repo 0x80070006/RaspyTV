@@ -1,0 +1,87 @@
+/* Charte Handle (commune aux applis 0x80070006), chargée en dernier.
+   Neutres encre, accent framboise RaspyTV, rayons 8/12/20/28, une seule ombre pour ce qui flotte,
+   pas de halo ni de dégradé décoratif. Les couleurs propres à chaque service (--accent) restent. */
+:root {
+  color-scheme: dark;
+  --bg: #0b0e14;
+  --surface: #121620;
+  --raised: #1b2130;
+  --line: #2a3243;
+  --text: #e6e9ef;
+  --muted: #a0a8b8;
+  --brand: #f06298;
+  --on-brand: #0b0e14;
+  --ok: #4ade80;
+  --danger: #f87171;
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 35%);
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --raised: #e9ecf2;
+  --line: #d9dee7;
+  --text: #121620;
+  --muted: #5b6478;
+  --brand: #d6246e;
+  --on-brand: #ffffff;
+}
+
+body { background: var(--bg) !important; }
+.aurora { display: none !important; }
+
+/* Tuiles d'applications : aplat teinté par le service, focus net à l'accent. */
+.app-card {
+  border-radius: 20px !important;
+  border-color: var(--line) !important;
+  background: color-mix(in srgb, var(--accent, var(--brand)) 14%, var(--surface)) !important;
+}
+.app-card::before { display: none !important; }
+.app-card:hover,
+.app-card:focus-visible {
+  border-color: transparent !important;
+  box-shadow: 0 0 0 3px var(--brand), var(--shadow-float) !important;
+}
+.app-icon { border-radius: 12px !important; background: var(--bg) !important; box-shadow: none !important; }
+.app-card small { color: var(--muted) !important; }
+.app-card i { background: color-mix(in srgb, var(--ok) 16%, var(--surface)) !important; color: var(--ok) !important; }
+
+/* Surfaces : pas de verre dépoli, des aplats et des bordures. */
+.now,
+.setting-card,
+.back,
+.recent button {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  backdrop-filter: none !important;
+}
+.now, .setting-card { border-radius: 20px !important; }
+.album-art { border-radius: 12px !important; background: var(--raised) !important; box-shadow: none !important; color: var(--brand) !important; }
+.player-copy p { color: var(--brand) !important; }
+.play-button { background: var(--brand) !important; color: var(--on-brand) !important; box-shadow: var(--shadow-float) !important; }
+.play-button:hover, .play-button:focus-visible { outline: 2px solid var(--text) !important; }
+
+/* Boutons et fenêtres. */
+.primary { background: var(--brand) !important; color: var(--on-brand) !important; border-radius: 8px !important; }
+.app-row button, .danger {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface)) !important;
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line)) !important;
+  color: var(--danger) !important;
+  border-radius: 8px !important;
+}
+.modal { background: rgb(11 14 20 / 78%) !important; backdrop-filter: none !important; }
+.modal form, .confirm { background: var(--surface) !important; border-color: var(--line) !important; border-radius: 28px !important; box-shadow: var(--shadow-float) !important; }
+.modal label { color: var(--text) !important; }
+.modal input { background: var(--bg) !important; border-color: var(--line) !important; color: var(--text) !important; border-radius: 8px !important; }
+.modal input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+.modal p { color: var(--muted) !important; }
+#toast { background: var(--raised) !important; border-color: var(--line) !important; border-radius: 12px !important; box-shadow: var(--shadow-float); }
+.identity img { filter: none !important; border-radius: 12px; }
+:focus-visible { outline-color: var(--brand); }
+
+/* Accueil cinéma (layout-override.css) : même accent et mêmes neutres. */
+:root { --tv-accent: var(--brand); --tv-muted: var(--muted); --tv-line: color-mix(in srgb, var(--text) 16%, transparent); }
+.hero-kicker { color: var(--brand) !important; }
+main:has(.cinema-hero) .home-stage { background: linear-gradient(180deg, transparent 0, var(--bg) 190px) !important; }
+.continue-progress i { background: var(--brand) !important; }
+.modal button:focus-visible, .modal input:focus-visible { outline-color: var(--brand) !important; }
