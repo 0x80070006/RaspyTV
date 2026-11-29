@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="RaspyTV">
+  <rect width="1280" height="320" fill="#F4F6F9"/>
+  <path d="M0 80H1280M0 160H1280M0 240H1280M320 0V320M640 0V320M960 0V320" stroke="#E1E5EC" stroke-width="1"/>
+  <g transform="translate(96 96)">
+    <rect width="128" height="128" rx="32" fill="#D6246E"/>
+    <rect x="28" y="34" width="72" height="50" rx="10" fill="none" stroke="#0B0E14" stroke-width="9"/><path d="M57 48v22l19-11z" fill="#0B0E14"/><path d="M48 98h32" stroke="#0B0E14" stroke-width="9" stroke-linecap="round"/>
+  </g>
+  <text x="272" y="168" fill="#121620" font-family="Space Grotesk, Segoe UI, Helvetica, Arial, sans-serif" font-size="76" font-weight="700">RaspyTV</text>
+  <text x="276" y="214" fill="#5B6478" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="26">Votre Raspberry Pi 4 devient une Smart TV, pilotée à la manette</text>
+  <text x="1184" y="280" fill="#7D879B" font-family="JetBrains Mono, Consolas, Menlo, monospace" font-size="18" text-anchor="end">0x80070006</text>
+</svg>
