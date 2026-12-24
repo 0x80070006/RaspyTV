@@ -35,6 +35,7 @@
     layer.remove(); layer = null; closing = false; window.raspy.artMode(false); heroSchedule();
     if(previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
   }
+  window.closeArtMode = () => { if (!layer) return false; close(); return true; };
   document.addEventListener('click', event => {
     if (layer) { event.preventDefault(); event.stopImmediatePropagation(); close(); }
     else if(event.target.closest('[data-art]')) { event.preventDefault(); event.stopImmediatePropagation(); open(); }

@@ -50,37 +50,38 @@ ART_SIZE = 168
 
 CSS = '''
 * { font-family: "DM Sans", "Cantarell", sans-serif; }
+.drawer-item, .output, .action { font-size: 17px; }
 window, .hotspot, .shell { background: transparent; }
 
 /* Barre latérale */
 .rail { background: rgba(12, 15, 24, 0.95); border: 1px solid rgba(255, 255, 255, 0.07); border-left: 0;
         border-radius: 0 26px 26px 0; padding: 14px 11px; }
-.rail-item { min-width: 74px; min-height: 62px; padding: 6px 0; border: 0; border-radius: 16px;
+.rail-item { min-width: 88px; min-height: 68px; padding: 6px 0; border: 0; border-radius: 16px;
              background: transparent; color: #aab2c5; box-shadow: none; }
 .rail-item:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
 .rail-item.active { background: rgba(139, 123, 255, 0.17); color: #ffffff; box-shadow: inset 3px 0 0 #8b7bff; }
 .rail-item:focus { background: rgba(139, 123, 255, 0.30); color: #ffffff; box-shadow: inset 0 0 0 2px #ffffff; }
-.rail-item label { font-size: 11px; font-weight: 600; }
+.rail-item label { font-size: 15px; font-weight: 600; }
 .rail-volume { min-width: 32px; min-height: 40px; padding: 4px; border: 0; border-radius: 12px;
                background: rgba(255, 255, 255, 0.05); color: #d7dceb; box-shadow: none; }
 .rail-volume:hover { background: rgba(255, 255, 255, 0.11); }
 .rail-volume:focus { box-shadow: inset 0 0 0 2px #ffffff; background: rgba(139, 123, 255, 0.30); }
 .rail-separator { min-height: 1px; background: rgba(255, 255, 255, 0.08); margin: 6px 10px; }
-.drawer { min-width: 250px; background: rgba(15, 18, 28, 0.97); border: 1px solid rgba(255, 255, 255, 0.07);
+.drawer { min-width: 290px; background: rgba(15, 18, 28, 0.97); border: 1px solid rgba(255, 255, 255, 0.07);
           border-left: 0; border-radius: 0 22px 22px 0; padding: 14px 12px; }
-.drawer-title { color: #8e97ab; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 2px 8px 10px; }
-.drawer-item { min-height: 48px; padding: 6px 10px; border: 0; border-radius: 13px; background: transparent;
+.drawer-title { color: #a3abbd; font-size: 14px; font-weight: 700; letter-spacing: 1px; padding: 2px 8px 10px; }
+.drawer-item { min-height: 54px; padding: 6px 10px; border: 0; border-radius: 13px; background: transparent;
                color: #e8ecf6; box-shadow: none; }
 .drawer-item:hover { background: rgba(255, 255, 255, 0.07); }
 .drawer-item.active { background: rgba(139, 123, 255, 0.17); }
 .drawer-item:focus { background: rgba(139, 123, 255, 0.30); box-shadow: inset 0 0 0 2px #ffffff; }
-.drawer-item label { font-size: 14px; font-weight: 600; }
+.drawer-item label { font-size: 18px; font-weight: 600; }
 .drawer-empty { color: #8e97ab; padding: 6px 8px; }
 
 /* Indicateur de volume */
 .osd { padding: 12px 16px; border-radius: 16px; background: rgba(10, 12, 20, 0.93);
        border: 1px solid rgba(255, 255, 255, 0.09); color: #f3f5fb; }
-.osd-value { font-size: 15px; font-weight: 700; min-width: 50px; }
+.osd-value { font-size: 19px; font-weight: 700; min-width: 50px; }
 .seg { min-width: 7px; min-height: 16px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); }
 .seg.on { background: #8b7bff; }
 .osd.muted .seg.on { background: rgba(255, 255, 255, 0.35); }
@@ -89,13 +90,13 @@ window, .hotspot, .shell { background: transparent; }
 .panel { padding: 22px; }
 .card { background: rgba(12, 15, 24, 0.97); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 26px;
         padding: 24px 26px; color: #eef1f8; }
-.card-title { color: #8e97ab; font-size: 12px; font-weight: 700; letter-spacing: 1.2px; }
-.card-meta { color: #8e97ab; font-size: 13px; }
+.card-title { color: #a3abbd; font-size: 15px; font-weight: 700; letter-spacing: 1.2px; }
+.card-meta { color: #a3abbd; font-size: 16px; }
 .media-title { font-size: 24px; font-weight: 700; }
-.media-artist { color: #b6bdcc; font-size: 16px; }
-.media-empty { color: #8e97ab; font-size: 16px; }
+.media-artist { color: #b6bdcc; font-size: 18px; }
+.media-empty { color: #a3abbd; font-size: 18px; }
 .art { border-radius: 14px; background: rgba(255, 255, 255, 0.06); }
-.time { color: #8e97ab; font-size: 13px; min-width: 46px; }
+.time { color: #a3abbd; font-size: 16px; min-width: 54px; }
 scale trough { min-height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); }
 scale highlight { border-radius: 3px; background: #8b7bff; }
 scale slider { min-width: 16px; min-height: 16px; border-radius: 8px; background: #ffffff; border: 0; }
@@ -106,20 +107,20 @@ scale:focus slider { box-shadow: 0 0 0 4px rgba(139, 123, 255, 0.55); }
 .control:hover { background: rgba(255, 255, 255, 0.13); }
 .control.main:hover { background: #e7e9f2; }
 .control:focus { box-shadow: 0 0 0 3px #8b7bff; }
-.section-title { color: #8e97ab; font-size: 12px; font-weight: 700; letter-spacing: 1.2px; margin-top: 4px; }
+.section-title { color: #a3abbd; font-size: 15px; font-weight: 700; letter-spacing: 1.2px; margin-top: 4px; }
 .volume-control { padding: 10px 12px; border-radius: 14px; }
 .volume-control.focused { background: rgba(139, 123, 255, 0.16); box-shadow: inset 0 0 0 2px #ffffff; }
-.volume-value { font-size: 16px; font-weight: 700; min-width: 54px; }
-.output { min-height: 46px; padding: 6px 12px; border: 0; border-radius: 13px; background: rgba(255, 255, 255, 0.04);
+.volume-value { font-size: 19px; font-weight: 700; min-width: 54px; }
+.output { min-height: 52px; padding: 6px 12px; border: 0; border-radius: 13px; background: rgba(255, 255, 255, 0.04);
           color: #e8ecf6; box-shadow: none; }
 .output:hover { background: rgba(255, 255, 255, 0.09); }
 .output:focus { box-shadow: inset 0 0 0 2px #ffffff; background: rgba(139, 123, 255, 0.22); }
 .output.active { background: rgba(139, 123, 255, 0.17); }
-.output-state { color: #8e97ab; font-size: 12px; font-weight: 600; }
+.output-state { color: #a3abbd; font-size: 15px; font-weight: 600; }
 .output.active .output-state { color: #b9adff; }
 .battery-value { font-size: 44px; font-weight: 700; }
 .battery-none { font-size: 22px; font-weight: 700; }
-.battery-status { color: #b6bdcc; font-size: 15px; }
+.battery-status { color: #b6bdcc; font-size: 17px; }
 progressbar trough { min-height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); }
 progressbar progress { min-height: 12px; border-radius: 6px; background: #2fd16b; }
 .battery-low progressbar progress { background: #ff6b5b; }
@@ -127,13 +128,16 @@ progressbar progress { min-height: 12px; border-radius: 6px; background: #2fd16b
           box-shadow: none; padding: 0 16px; }
 .action:hover { background: rgba(255, 255, 255, 0.13); }
 .action:focus { box-shadow: inset 0 0 0 2px #ffffff; background: rgba(139, 123, 255, 0.22); }
-.hint { color: #6f788c; font-size: 12px; }
+.hint { color: #9aa3b5; font-size: 15px; }
 .dim { background-color: rgba(0, 0, 0, 0.5); }
 .power-box { padding: 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.04); }
-.power-question { color: #d7dceb; font-size: 14px; font-weight: 600; }
+.power-question { color: #d7dceb; font-size: 17px; font-weight: 600; }
 .action.danger { color: #ffb4a8; }
 .action.danger:focus { background: rgba(255, 107, 91, 0.22); }
 '''
+
+
+AMBILIGHT_URL = 'http://127.0.0.1:8791/ambilight'
 
 
 def send(command):
@@ -638,11 +642,12 @@ class VolumeControl(Gtk.EventBox):
         self.on_change(self.value)
 
     def on_key(self, _widget, event):
+        # Pas de 5 %, aligné sur les multiples de 5 : comme la barre latérale et L1/R1.
         if event.keyval in (Gdk.KEY_Left, Gdk.KEY_minus, Gdk.KEY_KP_Subtract):
-            self.change(self.value - 2)
+            self.change((self.value + 4) // 5 * 5 - 5)
             return True
         if event.keyval in (Gdk.KEY_Right, Gdk.KEY_plus, Gdk.KEY_KP_Add):
-            self.change(self.value + 2)
+            self.change(self.value // 5 * 5 + 5)
             return True
         return move_vertically(self, event)
 
@@ -812,6 +817,18 @@ class Panel:
         self.off_button.connect('clicked', self.power_off_controller)
         card.pack_start(self.off_button, False, False, 4)
 
+        # Ambilight (service pilot-ambilight, 127.0.0.1:8791) : état lu à chaque ouverture, bascule au clic.
+        self.ambilight_button = styled(Gtk.Button(), 'action')
+        self.ambilight_button.set_relief(Gtk.ReliefStyle.NONE)
+        ambilight_content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        ambilight_content.pack_start(icon('weather-clear-night-symbolic', 18), False, False, 0)
+        ambilight_content.pack_start(label('Ambilight'), False, False, 0)
+        self.ambilight_state = label('…', 'output-state', xalign=1.0)
+        ambilight_content.pack_end(self.ambilight_state, False, False, 0)
+        self.ambilight_button.add(ambilight_content)
+        self.ambilight_button.connect('clicked', lambda _b: self.ambilight_request({'toggle': True}))
+        card.pack_start(self.ambilight_button, False, False, 0)
+
         self.power_button = self.action_button('system-shutdown-symbolic', 'Alimentation', self.ask_power)
         card.pack_start(self.power_button, False, False, 0)
         self.power_box = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8), 'power-box')
@@ -825,6 +842,25 @@ class Panel:
         card.pack_start(spacer, True, True, 0)
         card.pack_start(label('✕ valider   ○ ou PS fermer\n‹ › régler   ↑ ↓ naviguer', 'hint'), False, False, 0)
         return card
+
+    def ambilight_request(self, payload=None):
+        """Interroge ou bascule l'Ambilight hors du fil GTK : un service muet ne fige jamais le panneau."""
+        self.ambilight_state.set_text('…')
+        def work():
+            import urllib.request
+            try:
+                data = json.dumps(payload).encode() if payload is not None else None
+                request = urllib.request.Request(AMBILIGHT_URL, data=data, method='POST' if data else 'GET',
+                                                 headers={'Content-Type': 'application/json'})
+                with urllib.request.urlopen(request, timeout=0.8) as response:
+                    state = json.loads(response.read().decode() or '{}')
+                message = str(state.get('msg') or '')
+                text = ('Erreur' if message.startswith('erreur') else 'Démarrage…' if message == 'démarrage'
+                        else 'Allumé' if state.get('on') else 'Éteint')
+            except Exception:
+                text = 'Indisponible'
+            GLib.idle_add(self.ambilight_state.set_text, text)
+        threading.Thread(target=work, daemon=True).start()
 
     def action_button(self, icon_name, text, callback, danger=False):
         button = styled(Gtk.Button(), 'action', *(['danger'] if danger else []))
@@ -873,6 +909,7 @@ class Panel:
         except OSError:
             pass
         threading.Thread(target=self.detect_connection, daemon=True).start()
+        self.ambilight_request()
         self.apply_state(read_json(PANEL_STATE_PATH) or {}) if PANEL_STATE_PATH else None
         self.power_asking = False
         fade(self.dim.box, self.dim.window, 1.0)
@@ -912,7 +949,7 @@ class Panel:
         def inside(widget, card):
             return widget is card or widget.is_ancestor(card)
         if keyval == Gdk.KEY_Right and inside(focus, self.media_card):
-            targets = [self.power_cancel] if self.power_asking else [self.off_button, self.power_button]
+            targets = [self.power_cancel] if self.power_asking else [self.off_button, self.ambilight_button, self.power_button]
         elif keyval == Gdk.KEY_Left and inside(focus, self.controller_card):
             targets = [self.play_button] if self.media_box.get_visible() else []
             targets += [child for child in self.outputs.get_children() if child.get_style_context().has_class('active')]

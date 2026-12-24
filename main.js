@@ -214,7 +214,7 @@ function maintainSessionCache(serviceSession, id) {
 }
 function state() { return { config, apps: allApps().map(a => ({ ...a, open: views.has(a.id) })), activeId, nativeMode: !!nativeProcess, artMode, site: { weatherLabel: SITE.weatherLabel } }; }
 function layerNavState() { return { activeId, nativeMode: !!nativeProcess, artMode, systemVolume, systemMuted, apps: allApps().map(app => ({ id: app.id, name: app.name, native: app.native, icon: app.icon?.startsWith('assets/') ? path.join(APP_DIR, app.icon) : app.icon?.startsWith('file://') ? app.icon.slice(7) : '', color: app.color || '#4f8cff' })) }; }
-function writeLayerNavState() { try { fs.writeFileSync(NAV_STATE_FILE, JSON.stringify(layerNavState()), { mode: 0o600 }); } catch {} }
+function writeLayerNavState() { try { atomicWrite(NAV_STATE_FILE, JSON.stringify(layerNavState())); } catch {} }
 function emitState() { writeLayerNavState(); if (!mainWindow || mainWindow.isDestroyed()) return; mainWindow.webContents.send('state:changed', state()); if (navWindow && !navWindow.isDestroyed() && !navWindow.webContents.isDestroyed()) navWindow.webContents.send('state:changed', state()); }
 function isShellSender(sender) { return sender === mainWindow?.webContents || sender === navWindow?.webContents; }
 function requireMainSender(event) { if (event.sender !== mainWindow?.webContents) throw new Error('Émetteur IPC non autorisé'); }
@@ -263,7 +263,7 @@ function stopNativeMoonlight() {
   }
   // Also stop an orphaned Qt client. This covers a stream that outlived its
   // tracked launcher and prevents its audio continuing behind Jellyfin/home.
-  execFile('/usr/bin/pkill', ['-TERM', '-x', 'moonlight-qt'], error => {
+  if (child) execFile('/usr/bin/pkill', ['-TERM', '-x', 'moonlight-qt'], error => {
     if (error && error.code !== 1) log(`moonlight cleanup failure ${error.message}`);
   });
   hideMoonlightOverlay();
@@ -277,7 +277,8 @@ function parseCsvLine(line) {
   values.push(value.trim()); return values;
 }
 function moonlightGames() {
-  if (moonlightCache && Date.now() - moonlightCacheAt < 600_000) return Promise.resolve(moonlightCache);
+  // Liste valide gardée 10 min ; un échec (PC éteint, pas encore réveillé) n'est gardé que 30 s.
+  if (moonlightCache && Date.now() - moonlightCacheAt < (moonlightCache.games?.length ? 600_000 : 30_000)) return Promise.resolve(moonlightCache);
   if (moonlightRequest) return moonlightRequest;
   moonlightRequest = new Promise(resolve => execFile(MOONLIGHT_BIN, ['list', '--csv', MOONLIGHT_HOST], { timeout: 5_000, maxBuffer: 1024 * 1024, env: { ...process.env, QT_QPA_PLATFORM: 'offscreen' } }, (error, stdout, stderr) => {
     const message = String(stderr || error?.message || '');
@@ -293,7 +294,7 @@ function ensureSqueekboard() { return new Promise(resolve => execFile('/usr/bin/
 async function setSystemKeyboard(visible) { systemKeyboardVisible = !!visible; await ensureSqueekboard(); return new Promise(resolve => execFile('/usr/bin/busctl', ['--user', 'call', 'sm.puri.OSK0', '/sm/puri/OSK0', 'sm.puri.OSK0', 'SetVisible', 'b', systemKeyboardVisible ? 'true' : 'false'], { timeout: 2500 }, error => { if (error) { log(`squeekboard toggle failure ${error.message}`); systemKeyboardVisible = false; } moonlightOverlay?.webContents.send('osk:state', systemKeyboardVisible); resolve(systemKeyboardVisible); })); }
 function positionMoonlightOverlay() { if (!moonlightOverlay || moonlightOverlay.isDestroyed()) return; const display = screen.getPrimaryDisplay().bounds; moonlightOverlay.setBounds({ x: display.x, y: display.y + Math.round((display.height - 104) / 2), width: 48, height: 104 }); }
 function showMoonlightOverlay() { raiseNav(); positionNav(); emitState(); }
-function hideMoonlightOverlay() { setSystemKeyboard(false).catch(() => {}); if (moonlightOverlay && !moonlightOverlay.isDestroyed()) moonlightOverlay.hide(); }
+function hideMoonlightOverlay() { if (systemKeyboardVisible) setSystemKeyboard(false).catch(() => {}); if (moonlightOverlay && !moonlightOverlay.isDestroyed()) moonlightOverlay.hide(); }
 function createMoonlightOverlay() { moonlightOverlay = new BrowserWindow({ show: false, width: 48, height: 104, frame: false, transparent: true, resizable: false, movable: false, focusable: false, alwaysOnTop: true, skipTaskbar: true, autoHideMenuBar: true, webPreferences: { preload: path.join(APP_DIR, 'overlay-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false } }); moonlightOverlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); moonlightOverlay.loadFile(path.join(APP_DIR, 'moonlight-overlay.html')); positionMoonlightOverlay(); }
 function launchNativeMoonlight(gameName = '') {
   tvReturnHome = tvReturnSettings = null;
@@ -341,7 +342,7 @@ async function applyWebAppAdapter(view, service) {
   const css = `html,body{overscroll-behavior:none!important}html{scrollbar-width:none!important}*{scrollbar-width:none!important}::-webkit-scrollbar{width:0!important;height:0!important;display:none!important}html.raspy-cursor-hidden,html.raspy-cursor-hidden *{cursor:none!important}${dashyCss}`;
   const key = await view.webContents.insertCSS(css, { cssOrigin: 'user' }).catch(() => null);
   if (key) adapterCssKeys.set(view.webContents, key);
-  await view.webContents.executeJavaScript(`(()=>{if(window.__raspyTvInputAdapter)return true;window.__raspyTvInputAdapter=true;const noHoverFocus=event=>{if(window.ApiClient||document.querySelector('.skinHeader'))event.stopImmediatePropagation()};addEventListener('pointerenter',noHoverFocus,true);addEventListener('mouseenter',noHoverFocus,true);let timer,focusTimer;const root=document.documentElement,hide=()=>root.classList.add('raspy-cursor-hidden'),show=()=>{root.classList.remove('raspy-cursor-hidden');clearTimeout(timer);timer=setTimeout(hide,8000)},editable=el=>!!el?.closest?.('input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range]),textarea,[contenteditable=true],[role=textbox]');addEventListener('pointermove',show,{passive:true});addEventListener('pointerdown',show,{passive:true});addEventListener('wheel',show,{passive:true});addEventListener('keydown',hide,{passive:true});addEventListener('touchstart',hide,{passive:true});addEventListener('focusin',event=>{clearTimeout(focusTimer);if(editable(event.target)&&!window.__raspyNavFocusing)console.info('__RASPY_OSK_OPEN__')},true);addEventListener('focusout',()=>{clearTimeout(focusTimer);focusTimer=setTimeout(()=>{if(!editable(document.activeElement))console.info('__RASPY_OSK_CLOSE__')},180)},true);hide();return true})()`, true).catch(() => {});
+  await view.webContents.executeJavaScript(`(()=>{if(window.__raspyTvInputAdapter)return true;window.__raspyTvInputAdapter=true;const noHoverFocus=event=>{if(window.ApiClient||document.querySelector('.skinHeader'))event.stopImmediatePropagation()};addEventListener('pointerenter',noHoverFocus,true);addEventListener('mouseenter',noHoverFocus,true);let timer,focusTimer;const root=document.documentElement,hide=()=>root.classList.add('raspy-cursor-hidden'),show=()=>{root.classList.remove('raspy-cursor-hidden');clearTimeout(timer);timer=setTimeout(hide,8000)},editable=el=>!!el?.closest?.('input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range]),textarea,[contenteditable=true],[role=textbox]');addEventListener('pointermove',show,{passive:true});addEventListener('pointerdown',show,{passive:true});addEventListener('wheel',show,{passive:true});addEventListener('keydown',hide,{passive:true});addEventListener('touchstart',hide,{passive:true});let activatedAt=0;const activate=e=>{if(e.type!=='keydown'||e.key==='Enter')activatedAt=Date.now()};addEventListener('keydown',activate,true);addEventListener('pointerdown',activate,true);addEventListener('focusin',event=>{clearTimeout(focusTimer);if(editable(event.target)&&!window.__raspyNavFocusing&&Date.now()-activatedAt<2000)console.info('__RASPY_OSK_OPEN__')},true);addEventListener('focusout',()=>{clearTimeout(focusTimer);focusTimer=setTimeout(()=>{if(!editable(document.activeElement))console.info('__RASPY_OSK_CLOSE__')},180)},true);hide();return true})()`, true).catch(() => {});
   const tvAdapter = loadTvAdapter();
   if (tvAdapter && !view.webContents.isDestroyed()) await view.webContents.executeJavaScript(tvAdapter, true).catch(error => log(`tv adapter failure ${service?.id} ${error.message}`));
 }
@@ -394,7 +395,7 @@ async function loadServiceContent(view, service) {
   } catch (error) {
     if (error?.code !== 'ERR_ABORTED' && !/-3\b/.test(String(error?.message))) {
       log(`load failure ${service.id} ${error.message}`);
-      sendToast(`${service.name} ne répond pas. Vérifie la connexion.`);
+      if (!/ERR_[A-Z_]+/.test(String(error?.message))) sendToast(`${service.name} ne répond pas. Vérifie la connexion.`);
     }
     hideLoadingSoon();
   } finally {
@@ -421,28 +422,26 @@ function createServiceView(service) {
   raiseNav();
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   view.webContents.on('before-input-event', (event, input) => {
+    if (fixVirtualKeyboardInput(event, input, view.webContents)) return;
+    if (keyboardNavInput(event, input, view.webContents)) return;
     if (input.type !== 'keyDown' || (input.key !== 'Escape' && input.key !== 'Home')) return;
     event.preventDefault();
-    if (service.id === 'jellyfin' && input.key === 'Escape') {
-      view.webContents.executeJavaScript(`(()=>{if(!location.hash.startsWith('#/video')&&!document.querySelector('video.htmlvideoplayer'))return false;history.back();return true})()`, true)
-        .then(closed => { if (!closed) showHome(); })
-        .catch(showHome);
-      return;
-    }
+    // Échap (clavier, application TelecomHand) se comporte comme ○ : fermer, puis revenir en arrière.
+    if (input.key === 'Escape') { tvBack().catch(error => log(`tv back failure ${error.message}`)); return; }
     showHome();
   });
-  view.webContents.on('did-fail-load', (_e, code, description, url, isMainFrame) => { if (!isMainFrame || code === -3) return; hideLoadingSoon(); sendToast(`${service.name} : chargement impossible (${description}).`); log(`load failure ${service.id} ${code} ${url}`); setTimeout(() => { if (activeId === service.id) showHome(); }, 900); });
+  view.webContents.on('did-fail-load', (_e, code, description, url, isMainFrame) => { if (!isMainFrame || code === -3) return; hideLoadingSoon(); sendToast(`${service.name} : chargement impossible (${description}).`); log(`load failure ${service.id} ${code} ${url}`); setTimeout(() => { if (activeId === service.id) showHome(); if (views.get(service.id) === view) closeService(service.id, { reason: 'load-failure' }); }, 900); });
   view.webContents.on('render-process-gone', (_event, details) => { if (quitting || details.reason === 'clean-exit') return; log(`renderer gone ${service.id} ${details.reason}`); sendToast(`${service.name} a été relancée après une erreur.`); if (activeId === service.id) showHome(); closeService(service.id, { silent: true, reason: details.reason }); });
   view.webContents.on('unresponsive', () => { log(`renderer unresponsive ${service.id}`); sendToast(`${service.name} ne répond plus. Retour à l’accueil.`); if (activeId === service.id) showHome(); });
   view.webContents.on('dom-ready', () => { applyWebAppAdapter(view, service); if (jellyfin) setTimeout(() => captureJellyfinStorage(view, service), 1800); });
   view.webContents.on('did-finish-load', () => { if (contentReady.has(view)) hideLoadingSoon(); if (jellyfin) setTimeout(() => captureJellyfinStorage(view, service), 2500); });
   if (jellyfin) view.webContents.on('did-navigate-in-page', () => setTimeout(() => captureJellyfinStorage(view, service), 1200));
-  view.webContents.on('console-message', (_event, level, message) => { const text = typeof level === 'object' ? level.message : message; if (text === '__RASPY_OSK_OPEN__') showKeyboard(view.webContents); else if (text === '__RASPY_OSK_CLOSE__') hideKeyboardSoon(view.webContents); });
+  view.webContents.on('console-message', (event, level, message) => { const text = event?.message ?? (typeof level === 'object' ? level?.message : message); if (text === '__RASPY_OSK_OPEN__') showKeyboard(view.webContents); else if (text === '__RASPY_OSK_CLOSE__') hideKeyboardSoon(view.webContents); });
   view.webContents.on('will-navigate', (event, url) => { if (!validUrl(url)) event.preventDefault(); });
   viewLoads.set(view, loadServiceContent(view, service));
   return view;
 }
-function launch(serviceId) { const service = allApps().find(a => a.id === serviceId); if (!service) throw new Error('Application inconnue'); tvReturnHome = tvReturnSettings = null; if (service.media && !service.background) pauseBackgroundMedia(service.id); showLoading(service.name); leaveNativeForApp(); hideKeyboard(); if (activeId && activeId !== serviceId) pauseActiveMedia(); let view = views.get(service.id); if (!view) { evictInactiveViews(service.id); view = createServiceView(service); views.set(service.id, view); log(`opened ${service.id}`); } hideAllViews(); view.webContents.setAudioMuted(false); view.setBounds(viewBounds()); showLoading(service.name); raiseNav(); activeId = service.id; viewLastUsed.set(service.id, Date.now()); config.recent = [service.id, ...config.recent.filter(x => x !== service.id)].slice(0, 12); saveConfig(); view.webContents.focus(); if (contentReady.has(view) && !view.webContents.isLoading()) hideLoadingSoon(100); else setTimeout(() => { if (activeId === service.id) hideLoadingSoon(); }, 15000); }
+function launch(serviceId) { const service = allApps().find(a => a.id === serviceId); if (!service) throw new Error('Application inconnue'); tvReturnHome = tvReturnSettings = null; if ((service.media || !service.native) && !service.background) pauseBackgroundMedia(service.id); showLoading(service.name); leaveNativeForApp(); hideKeyboard(); if (activeId && activeId !== serviceId) pauseActiveMedia(); let view = views.get(service.id); if (!view) { evictInactiveViews(service.id); view = createServiceView(service); views.set(service.id, view); log(`opened ${service.id}`); } hideAllViews(); view.webContents.setAudioMuted(false); view.setBounds(viewBounds()); showLoading(service.name); raiseNav(); activeId = service.id; viewLastUsed.set(service.id, Date.now()); config.recent = [service.id, ...config.recent.filter(x => x !== service.id)].slice(0, 12); saveConfig(); view.webContents.focus(); if (contentReady.has(view) && !view.webContents.isLoading()) hideLoadingSoon(100); else setTimeout(() => { if (activeId === service.id) hideLoadingSoon(); }, 15000); }
 const JELLYFIN_ORIGIN = JELLYFIN;
 async function jellyfinHeroDirect() {
   if (!jellyfinVault) return null;
@@ -469,7 +468,7 @@ async function jellyfinHeroDirect() {
   const image = (item, type, width) => `${JELLYFIN_ORIGIN}/Items/${item.Id}/Images/${type}${type === 'Backdrop' ? '/0' : ''}?maxWidth=${width}&quality=76`;
   const percent = item => Math.max(0, Math.min(100, Number(item.UserData?.PlayedPercentage || 0)));
   const items = (movies.Items || []).filter(item => item.BackdropImageTags?.length).map(item => ({ id: item.Id, name: item.Name, overview: item.Overview || '', year: item.ProductionYear || '', rating: item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : '', runtime: item.RunTimeTicks ? Math.round(item.RunTimeTicks / 600000000) : '', backdrop: image(item, 'Backdrop', 1400) }));
-  const continueItems = (resume?.Items || []).slice(0, 8).map(item => ({ id: item.Id, name: item.Name, subtitle: item.Type === 'Episode' ? [item.SeriesName, `S${item.ParentIndexNumber || 0} E${item.IndexNumber || 0}`].filter(Boolean).join(' · ') : (item.ProductionYear || 'Film'), progress: percent(item), image: item.BackdropImageTags?.length ? image(item, 'Backdrop', 640) : item.ImageTags?.Primary ? image(item, 'Primary', 500) : '' }));
+  const continueItems = (resume?.Items || []).slice(0, 8).map(item => ({ id: item.Id, name: item.Name, subtitle: item.Type === 'Episode' ? [item.SeriesName, `S${item.ParentIndexNumber || 0} E${item.IndexNumber || 0}`].filter(Boolean).join(' · ') : (item.ProductionYear || 'Film'), progress: percent(item), image: item.BackdropImageTags?.length ? image(item, 'Backdrop', 640) : item.ImageTags?.Primary ? image(item, 'Primary', 500) : '', backdrop: item.BackdropImageTags?.length ? image(item, 'Backdrop', 1400) : item.ParentBackdropItemId ? image({ Id: item.ParentBackdropItemId }, 'Backdrop', 1400) : '', overview: item.Overview || '' }));
   const recentItems = (added?.Items || []).map(item => ({ id: item.Id, name: item.Name, subtitle: item.ProductionYear || 'Film', progress: percent(item), image: item.BackdropImageTags?.length ? image(item, 'Backdrop', 640) : item.ImageTags?.Primary ? image(item, 'Primary', 500) : '' }));
   return { items, continueItems, recentItems, needsLogin: false, authorization };
 }
@@ -485,6 +484,8 @@ async function jellyfinHero(force = false) {
     if (direct.items.length) { const daily = dailyHeroSelection(direct.items); direct.items = daily.items; heroCacheDay = daily.day; } else heroCacheDay = today;
     heroCache = direct; heroCacheAt = Date.now(); return direct;
   }
+  const reachable = await fetch(`${JELLYFIN}/System/Info/Public`, { cache: 'no-store', signal: AbortSignal.timeout(4000) }).then(r => r.ok, () => false);
+  if (!reachable) { log('jellyfin hero: serveur injoignable'); heroCache = { items: [], continueItems: [], recentItems: [], needsLogin: false, unavailable: true }; heroCacheAt = Date.now(); heroCacheDay = today; return heroCache; }
   const helper = new BrowserWindow({ show: false, webPreferences: { partition: 'persist:raspy-tv-jellyfin', contextIsolation: true, nodeIntegration: false, sandbox: true } });
   try {
     maintainSessionCache(helper.webContents.session, 'jellyfin');
@@ -505,7 +506,7 @@ async function jellyfinHero(force = false) {
       if(!recentResponse.ok)throw new Error(String(recentResponse.status));
       const recent=await recentResponse.json(),resume=resumeResponse.ok?await resumeResponse.json():{Items:[]},image=(x,type,width)=>location.origin+'/Items/'+x.Id+'/Images/'+type+(type==='Backdrop'?'/0':'')+'?maxWidth='+width+'&quality=76';
       const items=(recent.Items||[]).filter(x=>x.BackdropImageTags?.length).map(x=>({id:x.Id,name:x.Name,overview:x.Overview||'',year:x.ProductionYear||'',rating:x.CommunityRating?Number(x.CommunityRating).toFixed(1):'',runtime:x.RunTimeTicks?Math.round(x.RunTimeTicks/600000000):'',backdrop:image(x,'Backdrop',1400)}));
-      const continueItems=(resume.Items||[]).slice(0,8).map(x=>({id:x.Id,name:x.Name,subtitle:x.Type==='Episode'?[x.SeriesName,'S'+(x.ParentIndexNumber||0)+' E'+(x.IndexNumber||0)].filter(Boolean).join(' · '):(x.ProductionYear||'Film'),progress:Math.max(0,Math.min(100,Number(x.UserData?.PlayedPercentage||0))),image:x.BackdropImageTags?.length?image(x,'Backdrop',640):x.ImageTags?.Primary?image(x,'Primary',500):''}));
+      const continueItems=(resume.Items||[]).slice(0,8).map(x=>({id:x.Id,name:x.Name,subtitle:x.Type==='Episode'?[x.SeriesName,'S'+(x.ParentIndexNumber||0)+' E'+(x.IndexNumber||0)].filter(Boolean).join(' · '):(x.ProductionYear||'Film'),progress:Math.max(0,Math.min(100,Number(x.UserData?.PlayedPercentage||0))),image:x.BackdropImageTags?.length?image(x,'Backdrop',640):x.ImageTags?.Primary?image(x,'Primary',500):'',backdrop:x.BackdropImageTags?.length?image(x,'Backdrop',1400):x.ParentBackdropItemId?image({Id:x.ParentBackdropItemId},'Backdrop',1400):'',overview:x.Overview||''}));
       const addedResponse=await fetch('/Items?'+query+'&Recursive=true&IncludeItemTypes=Movie&SortBy=DateCreated,SortName&SortOrder=Descending&Limit=20&Fields='+fields+'&ImageTypeLimit=1&EnableImageTypes=Backdrop,Primary',{headers,cache:'no-store'}),added=addedResponse.ok?await addedResponse.json():{Items:[]};
       const recentItems=(added.Items||[]).map(x=>({id:x.Id,name:x.Name,subtitle:x.ProductionYear||'Film',progress:Math.max(0,Math.min(100,Number(x.UserData?.PlayedPercentage||0))),image:x.BackdropImageTags?.length?image(x,'Backdrop',640):x.ImageTags?.Primary?image(x,'Primary',500):''}));
       return{items,continueItems,recentItems,needsLogin:false,authorization,session:{token:selected.token,userId:selected.userId}}
@@ -540,8 +541,39 @@ function createNav() {
 }
 function keyboardBounds() { const { width, height } = mainWindow.getContentBounds(); const keyboardHeight = Math.min(330, Math.max(250, Math.round(height * .3))); return { x: 0, y: height - keyboardHeight, width, height: keyboardHeight }; }
 function positionKeyboard() { if (keyboardShown && keyboardView) keyboardView.setBounds(keyboardBounds()); }
-function showKeyboard(target) { if (!keyboardView || !target || target.isDestroyed()) return; clearTimeout(keyboardHideTimer); keyboardTarget = target; keyboardShown = true; keyboardView.setBounds(keyboardBounds()); try { mainWindow.contentView.removeChildView(keyboardView); mainWindow.contentView.addChildView(keyboardView); } catch {} keyboardView.webContents.send('keyboard:visible', true); }
-function hideKeyboard() { clearTimeout(keyboardHideTimer); keyboardShown = false; keyboardTarget = null; if (keyboardView) { keyboardView.webContents.send('keyboard:visible', false); keyboardView.setBounds({ x: 0, y: 0, width: 0, height: 0 }); } }
+let keyboardSuppressUntil = 0;
+function showKeyboard(target) { if (!keyboardView || !target || target.isDestroyed() || Date.now() < keyboardSuppressUntil) return; clearTimeout(keyboardHideTimer); const wasShown = keyboardShown && keyboardTarget === target; keyboardTarget = target; keyboardShown = true; if (wasShown) return; keyboardView.setBounds(keyboardBounds()); try { mainWindow.contentView.removeChildView(keyboardView); mainWindow.contentView.addChildView(keyboardView); } catch {} keyboardView.webContents.send('keyboard:visible', true); }
+function hideKeyboard({ refocus = false } = {}) { clearTimeout(keyboardHideTimer); const target = keyboardTarget, was = keyboardShown; keyboardShown = false; keyboardTarget = null; if (keyboardView) { keyboardView.webContents.send('keyboard:visible', false); keyboardView.setBounds({ x: 0, y: 0, width: 0, height: 0 }); } if (was && refocus && target && !target.isDestroyed()) { keyboardSuppressUntil = Date.now() + 600; target.focus(); target.executeJavaScript('window.__raspyTv?.keyboardClosed?.()', true).catch(() => {}); } }
+// wtype (télécommande TelecomHand) crée un clavier virtuel dont toutes les touches portent le code
+// physique d'Échap : Jellyfin y voit « Retour » à chaque lettre. On remplace ces fausses touches
+// par une saisie propre avant que la page ne les voie.
+const VIRTUAL_KEY_CODES = { Enter: 'Enter', Backspace: 'Backspace', Tab: 'Tab', Delete: 'Delete', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', ' ': 'Space' };
+let rewritingVirtualKey = false;
+function fixVirtualKeyboardInput(event, input, contents) {
+  if (rewritingVirtualKey || input.code !== 'Escape' || input.key === 'Escape' || !input.key) return false;
+  if (input.type === 'char') { event.preventDefault(); return true; }
+  const printable = [...input.key].length === 1 && input.key !== ' ' ? input.key : null;
+  const keyCode = VIRTUAL_KEY_CODES[input.key];
+  if (!printable && !keyCode) return false;
+  event.preventDefault();
+  if (input.type !== 'keyDown' && input.type !== 'rawKeyDown') return true;
+  // Saisie depuis le téléphone : le clavier de la TV ne sert plus, on le masque pour que Entrée aille au champ.
+  const typing = printable || ['Enter', 'Backspace', 'Delete', 'Space'].includes(keyCode);
+  if (typing && keyboardShown && keyboardTarget === contents) { hideKeyboard(); keyboardSuppressUntil = Date.now() + 4000; }
+  if (keyboardNavInput(event, { ...input, code: '' }, contents)) return true;
+  if ((printable || keyCode === 'Space') && !input.control && !input.alt && !input.meta) { contents.insertText(printable || ' '); return true; }
+  rewritingVirtualKey = true;
+  try {
+    const modifiers = [input.shift && 'shift', input.control && 'control', input.alt && 'alt', input.meta && 'meta'].filter(Boolean);
+    contents.sendInputEvent({ type: 'keyDown', keyCode: keyCode || printable, modifiers });
+    contents.sendInputEvent({ type: 'keyUp', keyCode: keyCode || printable, modifiers });
+  } finally { rewritingVirtualKey = false; }
+  return true;
+}
+// Clavier virtuel ouvert : la croix et ✕ le pilotent (le champ garde le focus et reçoit le texte).
+const KEYBOARD_NAV = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'press' };
+let injectingKeyboardKey = false;
+function keyboardNavInput(event, input, contents) { if (injectingKeyboardKey || !keyboardShown || !keyboardView || keyboardTarget !== contents) return false; const nav = KEYBOARD_NAV[input.key]; if (!nav || input.control || input.alt || input.meta) return false; event.preventDefault(); if (input.type === 'keyDown') keyboardView.webContents.send('keyboard:nav', nav); return true; }
 function hideKeyboardSoon(target) { clearTimeout(keyboardHideTimer); keyboardHideTimer = setTimeout(() => { if (!target || keyboardTarget === target) hideKeyboard(); }, 240); }
 function createKeyboard() { keyboardView = new WebContentsView({ webPreferences: { preload: path.join(APP_DIR, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false } }); keyboardView.setBackgroundColor('#00000000'); mainWindow.contentView.addChildView(keyboardView); keyboardView.setBounds({ x: 0, y: 0, width: 0, height: 0 }); keyboardView.webContents.loadFile(path.join(APP_DIR, 'keyboard.html')); }
 function createLoadingView() { loadingView = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } }); loadingView.setBackgroundColor('#070910'); mainWindow.contentView.addChildView(loadingView); loadingView.setBounds({ x: 0, y: 0, width: 0, height: 0 }); loadingView.webContents.loadFile(path.join(APP_DIR, 'loading.html')).catch(error => log(`loading screen failure ${error.message}`)); }
@@ -693,7 +725,7 @@ function stopPanelUpdates() { clearInterval(panelTimer); panelTimer = null; }
 const MEDIA_OPS = new Set(['toggle', 'next', 'previous', 'seek']);
 async function mediaCommand(op, value) {
   if (!MEDIA_OPS.has(op)) return;
-  const view = (panelSource && views.get(panelSource)) || (await mediaSource())?.view;
+  const view = (panelOpen && panelSource && views.get(panelSource)) || (await mediaSource())?.view;
   if (!view || view.webContents.isDestroyed()) {
     if (op !== 'seek') playerctl({ toggle: 'play-pause', next: 'next', previous: 'previous' }[op]);
     return;
@@ -763,12 +795,7 @@ function tvSettingsPress() {
 }
 async function tvBack() {
   if (navPeekOpen) return closeNavPeek();
-  if (keyboardShown) {
-    const target = keyboardTarget;
-    hideKeyboard();
-    if (target && !target.isDestroyed()) target.executeJavaScript('window.__raspyTv?.keyboardClosed?.()', true).catch(() => {});
-    return;
-  }
+  if (keyboardShown) { hideKeyboard({ refocus: true }); return; }
   if (nativeProcess || !mainWindow || mainWindow.isDestroyed()) return;
   const view = activeId && views.get(activeId);
   if (!view || view.webContents.isDestroyed()) { mainWindow.webContents.send('tv-back'); return; }
@@ -864,7 +891,7 @@ function createWindow() {
   mainWindow.webContents.session.webRequest.onBeforeSendHeaders({ urls: [`${JELLYFIN}/Items/*/Images/*`] }, (details, callback) => { if (jellyfinAuthHeader) details.requestHeaders.Authorization = jellyfinAuthHeader; callback({ requestHeaders: details.requestHeaders }); });
   mainWindow.loadFile('index.html');
   mainWindow.on('resize', () => { positionNav(); positionKeyboard(); if (activeId && views.get(activeId)) views.get(activeId).setBounds(viewBounds()); if (loadingView?.getBounds().width) loadingView.setBounds(viewBounds()); });
-  mainWindow.webContents.on('before-input-event', (event, input) => { if (input.key === 'Home') { event.preventDefault(); showHome(); } if (input.key === 'Escape' && activeId) { event.preventDefault(); showHome(); } });
+  mainWindow.webContents.on('before-input-event', (event, input) => { if (keyboardNavInput(event, input, mainWindow.webContents)) return; if (input.key === 'Home') { event.preventDefault(); showHome(); } if (input.key === 'Escape' && activeId) { event.preventDefault(); showHome(); } });
   createKeyboard(); createLoadingView(); startLayerNav();
 }
 // L'arrêt ferme les vues une à une : leurs événements de fermeture ne doivent plus rien déclencher.
@@ -898,7 +925,12 @@ ipcMain.handle('audio:output', (event, id) => { requireMainSender(event); if (ty
 ipcMain.handle('audio:volume', async (event, value) => { requireShellSender(event); const result = await setSystemVolume(value); systemVolume = result.volume; writeLayerNavState(); return result; });
 ipcMain.handle('audio:adjust', async (event, delta) => { requireShellSender(event); const result = await changeSystemVolume(delta); systemVolume = result.volume; writeLayerNavState(); return result; });
 ipcMain.on('keyboard:focus', (event, editable) => { if (event.sender !== mainWindow?.webContents) return; editable ? showKeyboard(event.sender) : hideKeyboardSoon(event.sender); });
-ipcMain.on('keyboard:key', (event, payload) => { if (event.sender !== keyboardView?.webContents) return; if (payload?.action === 'close') return hideKeyboard(); const target = keyboardTarget; if (!target || target.isDestroyed()) return hideKeyboard(); target.focus(); if (typeof payload?.text === 'string' && payload.text.length <= 4) return target.insertText(payload.text); const keyCode = { backspace: 'Backspace', enter: 'Enter', tab: 'Tab', left: 'Left', right: 'Right', up: 'Up', down: 'Down', escape: 'Escape', delete: 'Delete' }[payload?.key]; if (!keyCode) return; target.sendInputEvent({ type: 'keyDown', keyCode }); target.sendInputEvent({ type: 'keyUp', keyCode }); });
+ipcMain.on('keyboard:key', (event, payload) => { if (event.sender !== keyboardView?.webContents) return; if (payload?.action === 'close') return hideKeyboard({ refocus: true }); const target = keyboardTarget; if (!target || target.isDestroyed()) return hideKeyboard(); target.focus(); if (typeof payload?.text === 'string' && payload.text.length <= 4) return target.insertText(payload.text); const keyCode = { backspace: 'Backspace', enter: 'Enter', tab: 'Tab', left: 'Left', right: 'Right', up: 'Up', down: 'Down', escape: 'Escape', delete: 'Delete' }[payload?.key]; if (!keyCode) return;
+  // Entrée valide le champ : le clavier se ferme d'abord, sinon la touche lui reviendrait.
+  if (keyCode === 'Enter') { hideKeyboard(); keyboardSuppressUntil = Date.now() + 1500; }
+  injectingKeyboardKey = true;
+  try { target.sendInputEvent({ type: 'keyDown', keyCode }); if (keyCode === 'Enter') target.sendInputEvent({ type: 'char', keyCode: '\r' }); target.sendInputEvent({ type: 'keyUp', keyCode }); }
+  finally { setTimeout(() => { injectingKeyboardKey = false; }, 120); } });
 ipcMain.handle('osk:toggle', event => { if (event.sender !== moonlightOverlay?.webContents && event.sender !== navWindow?.webContents) throw new Error('Émetteur IPC non autorisé'); return setSystemKeyboard(!systemKeyboardVisible); });
 ipcMain.handle('moonlight:games', event => { requireMainSender(event); return moonlightGames(); });
 ipcMain.handle('moonlight:open', event => { requireShellSender(event); return launchNativeMoonlight(); });

@@ -174,3 +174,6 @@ main>header:not(.tv-header){position:sticky;top:calc(-1 * var(--tv-safe-top, 0px
 .confirm p{margin:0 0 24px;color:var(--muted)}
 .confirm button{font:inherit;font-size:17px;font-weight:600;padding:12px 24px;border-radius:14px;margin-right:12px;cursor:pointer}
 .confirm button.danger{border:1px solid color-mix(in srgb,#ff5d6c 55%,transparent);background:color-mix(in srgb,#ff5d6c 16%,transparent);color:#ffb3ba}
+
+.hero-progress{width:min(360px,80%);height:6px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden;margin:10px 0 2px}.hero-progress i{display:block;height:100%;background:#c6b8ff;border-radius:inherit}
+.pad-hints{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:center;margin:34px auto 8px;padding:14px 24px;color:#b9c0cf;font-size:18px}.pad-hints span{white-space:nowrap}.pad-hints b{display:inline-block;min-width:28px;margin-right:8px;padding:2px 8px;border-radius:8px;background:rgba(255,255,255,.09);color:#fff;font-weight:700;text-align:center}

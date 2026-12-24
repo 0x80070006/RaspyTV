@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('raspy', {
   setSystemVolume: (value) => ipcRenderer.invoke('audio:volume', value),
   adjustSystemVolume: (delta) => ipcRenderer.invoke('audio:adjust', delta),
   keyboardKey: (payload) => ipcRenderer.send('keyboard:key', payload),
+  onKeyboardNav: (fn) => ipcRenderer.on('keyboard:nav', (_e, value) => fn(value)),
+  onKeyboardVisible: (fn) => ipcRenderer.on('keyboard:visible', (_e, value) => fn(value)),
   toggleSystemKeyboard: () => ipcRenderer.invoke('osk:toggle'),
   moonlightGames: () => ipcRenderer.invoke('moonlight:games'),
   openMoonlight: () => ipcRenderer.invoke('moonlight:open'),

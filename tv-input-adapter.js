@@ -13,7 +13,7 @@
   const NATIVELY_ACTIVATED = 'a[href],button,input,select,textarea,summary';
   // Une tuile contient souvent plusieurs liens : on saute de tuile en tuile, pas de lien en lien.
   const TILE = '.card,.listItem,ytd-rich-item-renderer,ytd-video-renderer,ytd-grid-video-renderer,ytd-compact-video-renderer,[data-testid*="card"],[data-testid="tracklist-row"]';
-  const DIALOG = 'dialog[open],[role="dialog"],[aria-modal="true"],.dialog.opened';
+  const DIALOG = 'dialog[open],[role="dialog"],[aria-modal="true"],.dialog.opened,tp-yt-paper-dialog:not([aria-hidden="true"]),ytd-popup-container tp-yt-iron-dropdown:not([aria-hidden="true"])';
   const SEARCH = 'input[type=search],input[name=search_query],input[name=q],[data-testid="search-input"],[role=searchbox]';
   const SEARCH_BUTTON = '.headerSearchButton,[aria-label*="search" i],[aria-label*="recherch" i],a[href*="search"]';
   const EDITABLE = 'input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range]),textarea,[contenteditable=true],[role=textbox]';
@@ -96,7 +96,10 @@
     if (rect.bottom < -innerHeight * SEARCH_RANGE || rect.top > innerHeight * (SEARCH_RANGE + 1)) return false;
     if (el.closest('[aria-hidden="true"],[inert],[hidden]')) return false;
     const css = getComputedStyle(el);
-    return css.visibility !== 'hidden' && css.display !== 'none' && css.pointerEvents !== 'none' && Number(css.opacity) > .05;
+    if (css.visibility === 'hidden' || css.display === 'none' || css.pointerEvents === 'none' || Number(css.opacity) <= .05) return false;
+    // Boutons de survol (cartes Jellyfin…) : un parent transparent rendrait le focus invisible.
+    for (let parent = el.parentElement, depth = 0; parent && depth < 6; parent = parent.parentElement, depth++) if (Number(getComputedStyle(parent).opacity) <= .05) return false;
+    return true;
   }
 
   function topDialog() {
@@ -173,7 +176,10 @@
     const video = activeVideo();
     if (video) {
       const vertical = direction === 'up' || direction === 'down';
-      if (vertical) { consume(event); return; }
+      // Plein écran ou lecteur Jellyfin : haut/bas ne font rien. Sinon (YouTube, Twitch en page),
+      // ils servent à atteindre le reste de la page.
+      if (vertical && (document.fullscreenElement || isJellyfin())) { consume(event); return; }
+      if (vertical) { if (move(direction)) consume(event); return; }
       if (onHost('netflix.com')) return;  // Modifier l'heure directement fait planter le lecteur de Netflix : ses touches avancent déjà de 10 s.
       consume(event);
       if (!event.repeat) startSeeking(event.key, video, direction === 'right' ? SEEK_SECONDS : -SEEK_SECONDS);
@@ -207,6 +213,17 @@
       video.dispatchEvent(new PointerEvent('pointermove', { ...options, pointerType: 'mouse' }));
       video.dispatchEvent(new MouseEvent('mousemove', options));
     }
+  }
+
+  // Twitch : refuser les cookies non essentiels une fois, au lieu d'un bandeau permanent.
+  if (onHost('twitch.tv')) {
+    let tries = 0;
+    const consent = setInterval(() => {
+      const button = document.querySelector('[data-a-target="consent-banner-reject"],[data-a-target*="consent"][data-a-target*="reject"]')
+        || [...document.querySelectorAll('button')].find(b => /^(reject|refuser|tout refuser)/i.test(b.textContent.trim()) && b.closest('[class*="consent" i],[data-a-target*="consent"],[aria-label*="cookie" i]'));
+      if (button) { button.click(); clearInterval(consent); }
+      if (++tries > 20) clearInterval(consent);
+    }, 1500);
   }
 
   window.__raspyTv = {
