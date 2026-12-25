@@ -6,7 +6,7 @@ command -v npm >/dev/null || { echo "npm est requis (sudo apt install npm)."; ex
 
 # Barre latérale, indicateur de volume et panneau PS : GTK 3 + gtk-layer-shell.
 # Son et casques : PipeWire/PulseAudio (pactl) et BlueZ (bluetoothctl).
-sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 \
+sudo apt-get install -y python3-gi python3-dbus gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 \
   pulseaudio-utils bluez playerctl swaybg kanshi grim
 
 cd "$PROJECT_DIR"
@@ -19,6 +19,6 @@ if [ ! -f "$HOME/.config/raspy-tv/site.json" ]; then
   install -m 600 "$PROJECT_DIR/site.example.json" "$HOME/.config/raspy-tv/site.json"
   echo "Configuration créée : ~/.config/raspy-tv/site.json (à adapter)."
 fi
-chmod +x "$PROJECT_DIR/install.sh" "$PROJECT_DIR/start-kiosk.sh" "$PROJECT_DIR/layer-nav.py"
+chmod +x "$PROJECT_DIR/install.sh" "$PROJECT_DIR/start-kiosk.sh" "$PROJECT_DIR/layer-nav.py" "$PROJECT_DIR/bluetooth-add.py"
 echo "Raspy TV installé. Pour la session kiosk labwc : cp labwc-autostart ~/.config/labwc/autostart"
 echo "Démarrage manuel : systemctl --user start raspytv"

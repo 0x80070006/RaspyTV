@@ -1,0 +1,18 @@
+.aquarium{position:fixed;inset:0;z-index:1000;background:#06182a;opacity:0;transition:opacity 450ms ease;overflow:hidden;outline:none;cursor:none;font-family:"Archivo",sans-serif}
+.aquarium.visible{opacity:1}
+.aquarium.mouse{cursor:default}
+.aquarium canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 900ms ease}
+.aquarium.ready canvas{opacity:1}
+.aquarium .hud{position:absolute;left:4.200vw;right:4.200vw;bottom:3.800vh;z-index:1;display:flex;align-items:center;justify-content:space-between;color:#fff3df;opacity:0;transition:opacity .35s;pointer-events:none;text-shadow:0 1px 10px rgba(0,10,20,.75)}
+.aquarium .hud::before{content:"";position:absolute;z-index:-1;left:-6vw;right:-6vw;bottom:-6vh;height:26vh;background:linear-gradient(transparent,rgba(3,12,20,.82) 62%)}
+.aquarium.talk .hud{opacity:1}
+.aquarium.talk.mouse .hud button{pointer-events:auto}
+.aquarium .hud p{margin:0;font-size:1.700vw;font-weight:640;font-stretch:112%}
+.aquarium .actions{display:flex;align-items:center;gap:1.100vw;font-size:1.150vw}
+.aquarium .actions span,.aquarium .actions button{display:flex;align-items:center;gap:.5vw}
+.aquarium .actions span{color:rgba(255,243,223,.86)}
+.aquarium .actions svg{width:1.900vw;height:1.900vw}
+.aquarium .actions button{font:inherit;font-weight:600;color:inherit;text-shadow:inherit;background:none;border:0;padding:0;cursor:pointer}
+.aquarium .hud:not(.pad) button{padding:.700vw 1.400vw;border-radius:2vw;background:rgba(8,18,28,.62);text-shadow:none}
+.aquarium .hud:not(.pad) button:hover{background:#fff3df;color:#160c04}
+@media(prefers-reduced-motion:reduce){.aquarium,.aquarium canvas,.aquarium .hud{transition-duration:150ms}}

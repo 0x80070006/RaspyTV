@@ -37,7 +37,9 @@
   apps.push({ id: 'custom-demo', name: 'Ma radio', icon: null, color: '#ff8a3d', url: 'https://example.com/', native: false, open: false });
   const config = { theme: 'dark', background: 'color:#000000', clock24: true, sounds: false, soundVolume: 45, reducedMotion: false, showWeather: true, showClock: true, showSpotify: true, showRecent: true, maxResidentApps: 4, appOrder: apps.map(app => app.id), shortcuts: [], recent: [] };
   const state = { config, apps, activeId: null, nativeMode: false, artMode: false, site: { weatherLabel: 'Paris', moonlight: true } };
-  const listeners = { state: [], navigate: [] };
+  const listeners = { state: [], navigate: [], bluetooth: [] };
+  const speakers = [{ mac: '00:00:00:00:00:01', name: 'Enceinte du salon' }];
+  const emitBluetooth = value => listeners.bluetooth.forEach(fn => fn({ message: '', target: '', ...value }));
   const params = new URLSearchParams(location.search);
   window.raspy = {
     getState: async () => state,
@@ -52,6 +54,11 @@
     addShortcut: async () => {}, updateShortcut: async () => {}, removeShortcut: async () => {}, fetchIcon: async () => null, systemAction: async () => {},
     setAudioOutput: async () => {}, setSystemVolume: async () => {}, adjustSystemVolume: async () => {}, artMode: () => {},
     onState: fn => listeners.state.push(fn), onNavigate: fn => { listeners.navigate.push(fn); if (params.get('page') === 'settings') setTimeout(() => fn('settings'), 50); },
-    onToast: () => {}, onNavVisible: () => {},
+    onToast: () => {}, onNavVisible: () => {}, onAudioChanged: () => {}, onTvBack: () => {}, onTvContext: () => {},
+    openPanel: () => {}, shellPage: () => {}, tvSettings: async () => null,
+    imageData: async source => source,
+    bluetoothScan: on => { if (on) { emitBluetooth({ phase: 'scanning', devices: [] }); setTimeout(() => emitBluetooth({ phase: 'scanning', devices: speakers }), 900); } },
+    bluetoothPair: mac => { emitBluetooth({ phase: 'pairing', devices: speakers, target: mac }); setTimeout(() => emitBluetooth({ phase: 'done', devices: speakers, message: 'Enceinte du salon est prête : le son sort dessus.' }), 1500); },
+    onBluetoothAdd: fn => listeners.bluetooth.push(fn),
   };
 })();

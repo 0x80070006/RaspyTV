@@ -177,3 +177,10 @@ main>header:not(.tv-header){position:sticky;top:calc(-1 * var(--tv-safe-top, 0px
 
 .hero-progress{width:min(360px,80%);height:6px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden;margin:10px 0 2px}.hero-progress i{display:block;height:100%;background:#c6b8ff;border-radius:inherit}
 .pad-hints{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:center;margin:34px auto 8px;padding:14px 24px;color:#b9c0cf;font-size:18px}.pad-hints span{white-space:nowrap}.pad-hints b{display:inline-block;min-width:28px;margin-right:8px;padding:2px 8px;border-radius:8px;background:rgba(255,255,255,.09);color:#fff;font-weight:700;text-align:center}
+.modal .bt-add{width:min(620px,86vw)}
+.bt-list{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+.modal .bt-device{display:flex;align-items:center;justify-content:space-between;gap:20px;width:100%;margin:0;padding:18px 22px;border:1px solid var(--tv-line);border-radius:14px;background:rgba(255,255,255,.07);color:var(--text);font:inherit;font-size:19px;text-align:left;cursor:pointer}
+.bt-device span{color:var(--muted);font-size:16px}
+.modal .bt-add .bt-status{min-height:1.5em;margin:20px 0 0}
+.bt-actions{margin-top:18px}
+.modal .bt-add .bt-status:empty,.bt-actions:empty{display:none}

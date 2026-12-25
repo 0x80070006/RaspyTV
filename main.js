@@ -5,6 +5,7 @@ const os = require('os');
 const net = require('net');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
+const { fileURLToPath } = require('url');
 const { parseCookiesTxt, toElectronCookie } = require('./cookie-import');
 
 // A second shell must never create another transparent edge interception layer.
@@ -53,7 +54,7 @@ const NOUTUBE_SETTINGS = { blockAds: true, hideShorts: true, sponsorBlock: true 
 // Le navigateur intégré s'annonce comme un Chrome ordinaire : Google refuse la connexion
 // aux navigateurs qu'il identifie comme « intégrés », dont ceux qui se déclarent Electron.
 const CHROME_USER_AGENT = `Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Safari/537.36`;
-const DEFAULTS = { theme: 'dark', background: 'color:#000000', clock24: true, sounds: true, soundVolume: 45, reducedMotion: false, showWeather: true, showClock: true, showRecent: true, maxRecent: 4, maxResidentApps: 4, navDelay: 850, appOrder: DEFAULT_APPS.map(a => a.id), shortcuts: [], recent: [], restoreApps: false };
+const DEFAULTS = { homeStyle: 'bobine', theme: 'dark', background: 'color:#000000', clock24: true, sounds: true, soundVolume: 45, reducedMotion: false, showWeather: true, showClock: true, showRecent: true, maxRecent: 4, maxResidentApps: 4, navDelay: 850, appOrder: DEFAULT_APPS.map(a => a.id), shortcuts: [], recent: [], restoreApps: false };
 let artMode = false;
 let mainWindow, splashWindow, navWindow, keyboardView, keyboardTarget, loadingView, moonlightOverlay, squeekboardProcess, layerNavProcess, navControlServer, quitting = false, activeId = null, config, views = new Map(), navShown = false, navTimer, navInputTimer, keyboardShown = false, keyboardHideTimer, systemKeyboardVisible = false, heroCache = null, heroCacheAt = 0, heroCacheDay = '', jellyfinAuthHeader = '', jellyfinVault = null, nativeProcess = null, moonlightCache = null, moonlightCacheAt = 0, moonlightRequest = null, systemVolume = null, loadingTimer = null, loadingShownAt = 0;
 const viewLastUsed = new Map();
@@ -61,9 +62,13 @@ const adapterCssKeys = new WeakMap();
 const viewLoads = new WeakMap();
 const configuredSessions = new Set();
 // Commandes de la manette : d'où l'on vient, pour revenir au second appui sur PS ou Options.
-let shellPage = 'home', tvReturnHome = null, tvReturnSettings = null, navPeekOpen = false, tvAdapterSource = null, noutubeSource = null;
+let shellPage = 'home', tvReturnHome = null, tvReturnSettings = null, tvAdapterSource = null, noutubeSource = null;
 const historyBaseIndex = new WeakMap();
 const noutubeContents = new WeakSet();
+// Manette allumée ou non (vu par layer-nav.py) : l'accueil affiche ses boutons, ou des boutons à cliquer.
+let padConnected = false, pointerSeenAt = 0;
+// Souris dans une application : la languette du panneau réapparaît quelques secondes.
+function pointerMoved() { if (Date.now() - pointerSeenAt < 1000) return; pointerSeenAt = Date.now(); sendLayer({ op: 'pointer' }); }
 const PANEL_STATE_FILE = path.join(DATA_DIR, 'panel-state.json');
 const LAYER_SOCKET = path.join(process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() || 1000}`, 'raspytv-layer.sock');
 let systemMuted = false, audioWatcher = null, audioWatchTimer = null, lastAudioKey = '', panelOpen = false, panelTimer = null, panelSource = null, panelArt = { url: '', file: '' }, bluetoothCache = { at: 0, list: [] };
@@ -82,7 +87,7 @@ function log(message) {
     fs.appendFileSync(file, `${new Date().toISOString()} ${String(message).slice(0, 4000)}\n`, { mode: 0o600 });
   } catch {}
 }
-function safeConfig(raw) { const source = raw && typeof raw === 'object' ? raw : {}; const residentLimit = Number(source.maxResidentApps); return { ...DEFAULTS, ...source, maxResidentApps: Number.isInteger(residentLimit) ? Math.min(6, Math.max(2, residentLimit)) : DEFAULTS.maxResidentApps, shortcuts: Array.isArray(source.shortcuts) ? source.shortcuts.filter(validShortcut) : [], recent: Array.isArray(source.recent) ? source.recent.filter(x => typeof x === 'string').slice(0, 12) : [], appOrder: withNewDefaultApps(Array.isArray(source.appOrder) ? source.appOrder.filter(x => typeof x === 'string') : DEFAULTS.appOrder) }; }
+function safeConfig(raw) { const source = raw && typeof raw === 'object' ? raw : {}; const residentLimit = Number(source.maxResidentApps); return { ...DEFAULTS, ...source, homeStyle: ['classic', 'bobine-calme'].includes(source.homeStyle) ? source.homeStyle : 'bobine', maxResidentApps: Number.isInteger(residentLimit) ? Math.min(6, Math.max(2, residentLimit)) : DEFAULTS.maxResidentApps, shortcuts: Array.isArray(source.shortcuts) ? source.shortcuts.filter(validShortcut) : [], recent: Array.isArray(source.recent) ? source.recent.filter(x => typeof x === 'string').slice(0, 12) : [], appOrder: withNewDefaultApps(Array.isArray(source.appOrder) ? source.appOrder.filter(x => typeof x === 'string') : DEFAULTS.appOrder) }; }
 // Une app native ajoutée par une mise à jour se range juste après sa voisine d'origine, pas en fin de liste.
 function withNewDefaultApps(order) { const result = [...order]; DEFAULT_APPS.forEach((app, index) => { if (result.includes(app.id)) return; const previous = DEFAULT_APPS.slice(0, index).reverse().find(item => result.includes(item.id)); result.splice(previous ? result.indexOf(previous.id) + 1 : 0, 0, app.id); }); return result; }
 function atomicWrite(file, data, mode = 0o600) { const temporary = `${file}.${process.pid}.tmp`; fs.writeFileSync(temporary, data, { mode }); fs.renameSync(temporary, file); try { fs.chmodSync(file, mode); } catch {} }
@@ -212,7 +217,7 @@ function maintainSessionCache(serviceSession, id) {
   // Caches régénérables seulement : cookies, sessions et préférences des sites sont conservés.
   Promise.all([serviceSession.clearCache(), serviceSession.clearStorageData({ storages: ['cachestorage', 'shadercache'] })]).then(() => { stamps[id] = Date.now(); atomicWrite(CACHE_STAMP_FILE, JSON.stringify(stamps)); log(`cache cleared ${id}`); }).catch(error => log(`cache cleanup failure ${id} ${error.message}`));
 }
-function state() { return { config, apps: allApps().map(a => ({ ...a, open: views.has(a.id) })), activeId, nativeMode: !!nativeProcess, artMode, site: { weatherLabel: SITE.weatherLabel } }; }
+function state() { return { config, apps: allApps().map(a => ({ ...a, open: views.has(a.id) })), activeId, nativeMode: !!nativeProcess, artMode, pad: padConnected, site: { weatherLabel: SITE.weatherLabel } }; }
 function layerNavState() { return { activeId, nativeMode: !!nativeProcess, artMode, systemVolume, systemMuted, apps: allApps().map(app => ({ id: app.id, name: app.name, native: app.native, icon: app.icon?.startsWith('assets/') ? path.join(APP_DIR, app.icon) : app.icon?.startsWith('file://') ? app.icon.slice(7) : '', color: app.color || '#4f8cff' })) }; }
 function writeLayerNavState() { try { atomicWrite(NAV_STATE_FILE, JSON.stringify(layerNavState())); } catch {} }
 function emitState() { writeLayerNavState(); if (!mainWindow || mainWindow.isDestroyed()) return; mainWindow.webContents.send('state:changed', state()); if (navWindow && !navWindow.isDestroyed() && !navWindow.webContents.isDestroyed()) navWindow.webContents.send('state:changed', state()); }
@@ -421,6 +426,7 @@ function createServiceView(service) {
   mainWindow.contentView.addChildView(view);
   raiseNav();
   view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  view.webContents.on('input-event', (_event, input) => { if (input.type === 'mouseMove') pointerMoved(); });
   view.webContents.on('before-input-event', (event, input) => {
     if (fixVirtualKeyboardInput(event, input, view.webContents)) return;
     if (keyboardNavInput(event, input, view.webContents)) return;
@@ -469,7 +475,7 @@ async function jellyfinHeroDirect() {
   const percent = item => Math.max(0, Math.min(100, Number(item.UserData?.PlayedPercentage || 0)));
   const items = (movies.Items || []).filter(item => item.BackdropImageTags?.length).map(item => ({ id: item.Id, name: item.Name, overview: item.Overview || '', year: item.ProductionYear || '', rating: item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : '', runtime: item.RunTimeTicks ? Math.round(item.RunTimeTicks / 600000000) : '', backdrop: image(item, 'Backdrop', 1400) }));
   const continueItems = (resume?.Items || []).slice(0, 8).map(item => ({ id: item.Id, name: item.Name, subtitle: item.Type === 'Episode' ? [item.SeriesName, `S${item.ParentIndexNumber || 0} E${item.IndexNumber || 0}`].filter(Boolean).join(' · ') : (item.ProductionYear || 'Film'), progress: percent(item), image: item.BackdropImageTags?.length ? image(item, 'Backdrop', 640) : item.ImageTags?.Primary ? image(item, 'Primary', 500) : '', backdrop: item.BackdropImageTags?.length ? image(item, 'Backdrop', 1400) : item.ParentBackdropItemId ? image({ Id: item.ParentBackdropItemId }, 'Backdrop', 1400) : '', overview: item.Overview || '' }));
-  const recentItems = (added?.Items || []).map(item => ({ id: item.Id, name: item.Name, subtitle: item.ProductionYear || 'Film', progress: percent(item), image: item.BackdropImageTags?.length ? image(item, 'Backdrop', 640) : item.ImageTags?.Primary ? image(item, 'Primary', 500) : '' }));
+  const recentItems = (added?.Items || []).map(item => ({ id: item.Id, name: item.Name, subtitle: item.ProductionYear || 'Film', facts: [item.ProductionYear, item.RunTimeTicks ? `${Math.round(item.RunTimeTicks / 600000000)} min` : '', item.CommunityRating ? `★ ${Number(item.CommunityRating).toFixed(1)}` : ''].filter(Boolean).join(', '), overview: item.Overview || '', backdrop: item.BackdropImageTags?.length ? image(item, 'Backdrop', 1400) : '', progress: percent(item), image: item.BackdropImageTags?.length ? image(item, 'Backdrop', 640) : item.ImageTags?.Primary ? image(item, 'Primary', 500) : '' }));
   return { items, continueItems, recentItems, needsLogin: false, authorization };
 }
 async function jellyfinHero(force = false) {
@@ -541,16 +547,26 @@ function createNav() {
 }
 function keyboardBounds() { const { width, height } = mainWindow.getContentBounds(); const keyboardHeight = Math.min(330, Math.max(250, Math.round(height * .3))); return { x: 0, y: height - keyboardHeight, width, height: keyboardHeight }; }
 function positionKeyboard() { if (keyboardShown && keyboardView) keyboardView.setBounds(keyboardBounds()); }
-let keyboardSuppressUntil = 0;
-function showKeyboard(target) { if (!keyboardView || !target || target.isDestroyed() || Date.now() < keyboardSuppressUntil) return; clearTimeout(keyboardHideTimer); const wasShown = keyboardShown && keyboardTarget === target; keyboardTarget = target; keyboardShown = true; if (wasShown) return; keyboardView.setBounds(keyboardBounds()); try { mainWindow.contentView.removeChildView(keyboardView); mainWindow.contentView.addChildView(keyboardView); } catch {} keyboardView.webContents.send('keyboard:visible', true); }
+let keyboardSuppressUntil = 0, keyboardCursorMoved = false;
+function showKeyboard(target) { if (!keyboardView || !target || target.isDestroyed() || Date.now() < keyboardSuppressUntil) return; clearTimeout(keyboardHideTimer); const wasShown = keyboardShown && keyboardTarget === target; keyboardTarget = target; keyboardShown = true; if (wasShown) return; keyboardCursorMoved = false; keyboardView.setBounds(keyboardBounds()); try { mainWindow.contentView.removeChildView(keyboardView); mainWindow.contentView.addChildView(keyboardView); } catch {} keyboardView.webContents.send('keyboard:visible', true); }
 function hideKeyboard({ refocus = false } = {}) { clearTimeout(keyboardHideTimer); const target = keyboardTarget, was = keyboardShown; keyboardShown = false; keyboardTarget = null; if (keyboardView) { keyboardView.webContents.send('keyboard:visible', false); keyboardView.setBounds({ x: 0, y: 0, width: 0, height: 0 }); } if (was && refocus && target && !target.isDestroyed()) { keyboardSuppressUntil = Date.now() + 600; target.focus(); target.executeJavaScript('window.__raspyTv?.keyboardClosed?.()', true).catch(() => {}); } }
 // wtype (télécommande TelecomHand) crée un clavier virtuel dont toutes les touches portent le code
 // physique d'Échap : Jellyfin y voit « Retour » à chaque lettre. On remplace ces fausses touches
 // par une saisie propre avant que la page ne les voie.
 const VIRTUAL_KEY_CODES = { Enter: 'Enter', Backspace: 'Backspace', Tab: 'Tab', Delete: 'Delete', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', ' ': 'Space' };
-let rewritingVirtualKey = false;
+let rewritingVirtualKey = false, virtualTypingUntil = 0, virtualKeyQueue = Promise.resolve();
+// Une seule file pour le texte et les touches : sinon une lettre directe double celle qu'on insère.
+// Entre deux envois, la page doit s'être redessinée : la recherche Jellyfin remet sinon son ancienne valeur.
+const PAGE_SETTLED = 'new Promise(done => requestAnimationFrame(() => setTimeout(() => done(true), 0)))';
+function queueVirtualKey(contents, send) {
+  virtualKeyQueue = virtualKeyQueue.then(() => contents.isDestroyed() ? null : Promise.race([Promise.resolve(send()).then(() => contents.executeJavaScript(PAGE_SETTLED)), new Promise(resolve => setTimeout(resolve, 400))])).catch(error => log(`virtual key failure ${error.message}`));
+}
 function fixVirtualKeyboardInput(event, input, contents) {
-  if (rewritingVirtualKey || input.code !== 'Escape' || input.key === 'Escape' || !input.key) return false;
+  if (rewritingVirtualKey || !input.key || input.key === 'Escape') return false;
+  // Seule la première touche d'un envoi porte le code d'Échap : les suivantes, collées à elle, en font partie.
+  if (input.code === 'Escape') virtualTypingUntil = Date.now() + 250;
+  else if (Date.now() < virtualTypingUntil) { if (input.type === 'keyDown') virtualTypingUntil = Date.now() + 250; }
+  else return false;
   if (input.type === 'char') { event.preventDefault(); return true; }
   const printable = [...input.key].length === 1 && input.key !== ' ' ? input.key : null;
   const keyCode = VIRTUAL_KEY_CODES[input.key];
@@ -558,22 +574,25 @@ function fixVirtualKeyboardInput(event, input, contents) {
   event.preventDefault();
   if (input.type !== 'keyDown' && input.type !== 'rawKeyDown') return true;
   // Saisie depuis le téléphone : le clavier de la TV ne sert plus, on le masque pour que Entrée aille au champ.
-  const typing = printable || ['Enter', 'Backspace', 'Delete', 'Space'].includes(keyCode);
+  // Sauf si on a déjà déplacé la surbrillance : Entrée appuie alors sur la touche choisie.
+  const typing = printable || ['Backspace', 'Delete', 'Space'].includes(keyCode) || (keyCode === 'Enter' && !keyboardCursorMoved);
   if (typing && keyboardShown && keyboardTarget === contents) { hideKeyboard(); keyboardSuppressUntil = Date.now() + 4000; }
   if (keyboardNavInput(event, { ...input, code: '' }, contents)) return true;
-  if ((printable || keyCode === 'Space') && !input.control && !input.alt && !input.meta) { contents.insertText(printable || ' '); return true; }
+  if ((printable || keyCode === 'Space') && !input.control && !input.alt && !input.meta) { queueVirtualKey(contents, () => contents.insertText(printable || ' ')); return true; }
+  queueVirtualKey(contents, () => {
   rewritingVirtualKey = true;
   try {
     const modifiers = [input.shift && 'shift', input.control && 'control', input.alt && 'alt', input.meta && 'meta'].filter(Boolean);
     contents.sendInputEvent({ type: 'keyDown', keyCode: keyCode || printable, modifiers });
     contents.sendInputEvent({ type: 'keyUp', keyCode: keyCode || printable, modifiers });
   } finally { rewritingVirtualKey = false; }
+  });
   return true;
 }
 // Clavier virtuel ouvert : la croix et ✕ le pilotent (le champ garde le focus et reçoit le texte).
 const KEYBOARD_NAV = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'press' };
 let injectingKeyboardKey = false;
-function keyboardNavInput(event, input, contents) { if (injectingKeyboardKey || !keyboardShown || !keyboardView || keyboardTarget !== contents) return false; const nav = KEYBOARD_NAV[input.key]; if (!nav || input.control || input.alt || input.meta) return false; event.preventDefault(); if (input.type === 'keyDown') keyboardView.webContents.send('keyboard:nav', nav); return true; }
+function keyboardNavInput(event, input, contents) { if (injectingKeyboardKey || !keyboardShown || !keyboardView || keyboardTarget !== contents) return false; const nav = KEYBOARD_NAV[input.key]; if (!nav || input.control || input.alt || input.meta) return false; event.preventDefault(); if (nav !== 'press') keyboardCursorMoved = true; if (input.type === 'keyDown') keyboardView.webContents.send('keyboard:nav', nav); return true; }
 function hideKeyboardSoon(target) { clearTimeout(keyboardHideTimer); keyboardHideTimer = setTimeout(() => { if (!target || keyboardTarget === target) hideKeyboard(); }, 240); }
 function createKeyboard() { keyboardView = new WebContentsView({ webPreferences: { preload: path.join(APP_DIR, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false } }); keyboardView.setBackgroundColor('#00000000'); mainWindow.contentView.addChildView(keyboardView); keyboardView.setBounds({ x: 0, y: 0, width: 0, height: 0 }); keyboardView.webContents.loadFile(path.join(APP_DIR, 'keyboard.html')); }
 function createLoadingView() { loadingView = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } }); loadingView.setBackgroundColor('#070910'); mainWindow.contentView.addChildView(loadingView); loadingView.setBounds({ x: 0, y: 0, width: 0, height: 0 }); loadingView.webContents.loadFile(path.join(APP_DIR, 'loading.html')).catch(error => log(`loading screen failure ${error.message}`)); }
@@ -596,7 +615,7 @@ function execChecked(args) { return new Promise((resolve, reject) => execFile(ar
 function sinkKind(sink) {
   const props = sink.properties || {}, bus = String(props['device.bus'] || ''), name = String(sink.name || '');
   const headset = /^(headset|headphone)$/.test(String(props['device.form_factor'] || ''));
-  if (bus === 'bluetooth' || name.startsWith('bluez_')) return { kind: 'bluetooth', headset: true, detail: 'Bluetooth' };
+  if (bus === 'bluetooth' || name.startsWith('bluez_')) return { kind: 'bluetooth', headset: !/speaker|portable|hifi|car/.test(String(props['device.form_factor'] || props['device.icon_name'] || '')), detail: 'Bluetooth' };
   if (bus === 'usb' || /usb/i.test(name)) return { kind: 'usb', headset, detail: 'USB' };
   if (/hdmi/i.test(name)) return { kind: 'hdmi', headset: false, detail: 'HDMI' };
   return { kind: 'internal', headset, detail: 'Intégrée' };
@@ -639,12 +658,83 @@ async function connectBluetoothAudio(mac) {
   catch { throw new Error('Connexion impossible : allume l’appareil et rapproche-le du Raspberry Pi.'); }
   bluetoothCache.at = 0;
   // La sortie audio apparaît quelques secondes après la connexion.
-  for (let attempt = 0; attempt < 20; attempt++) {
+  const sinkId = await waitBluetoothSink(mac, 20);
+  if (sinkId) return sinkId;
+  throw new Error('L’appareil est connecté mais ne propose pas de sortie audio.');
+}
+// --- Nouvel appareil : bluetooth-add.py cherche et jumelle ; l'écran suit bluetoothAdd (menu rapide et paramètres).
+const BLUETOOTH_SCAN_MS = 60_000;
+let bluetoothAdd = { phase: 'idle', devices: [], message: '', target: '' }, bluetoothHelper = null, bluetoothScanTimer = null;
+function setBluetoothAdd(patch) {
+  bluetoothAdd = { ...bluetoothAdd, ...patch };
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bluetooth:add', bluetoothAdd);
+  if (panelOpen) writePanelState().catch(() => {});
+}
+function stopBluetoothHelper() { clearTimeout(bluetoothScanTimer); const helper = bluetoothHelper; bluetoothHelper = null; helper?.kill(); }
+function spawnBluetoothHelper() {
+  if (bluetoothHelper) return bluetoothHelper;
+  const helper = bluetoothHelper = spawn('/usr/bin/python3', [path.join(APP_DIR, 'bluetooth-add.py')], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let buffer = '';
+  helper.stdin.on('error', () => {});
+  helper.stderr.on('data', data => log(`bluetooth add: ${String(data).trim().slice(0, 300)}`));
+  helper.stdout.on('data', chunk => {
+    buffer += chunk;
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) { if (bluetoothHelper !== helper) return; try { handleBluetoothEvent(JSON.parse(line)); } catch (error) { log(`bluetooth add event failure ${error.message}`); } }
+  });
+  helper.once('error', error => log(`bluetooth add launch failure ${error.message}`));
+  helper.once('close', () => {
+    if (bluetoothHelper !== helper) return;
+    bluetoothHelper = null;
+    if (['scanning', 'pairing'].includes(bluetoothAdd.phase)) setBluetoothAdd({ phase: 'error', message: 'La recherche Bluetooth s’est arrêtée.' });
+  });
+  return helper;
+}
+function armBluetoothScanEnd() {
+  clearTimeout(bluetoothScanTimer);
+  bluetoothScanTimer = setTimeout(() => { if (bluetoothAdd.phase === 'scanning') { stopBluetoothHelper(); setBluetoothAdd({ phase: 'ended' }); } }, BLUETOOTH_SCAN_MS);
+}
+function startBluetoothScan() {
+  if (bluetoothAdd.phase === 'pairing') return;
+  stopBluetoothHelper();
+  setBluetoothAdd({ phase: 'scanning', devices: [], message: '', target: '' });
+  spawnBluetoothHelper();
+  armBluetoothScanEnd();
+}
+// Écran refermé : on arrête de chercher, mais un jumelage commencé va au bout.
+function stopBluetoothScan() { if (bluetoothAdd.phase === 'pairing') return; stopBluetoothHelper(); setBluetoothAdd({ phase: 'idle', devices: [], message: '', target: '' }); }
+function pairBluetooth(mac) {
+  mac = String(mac || '').toUpperCase();
+  const device = bluetoothAdd.devices.find(item => item.mac === mac);
+  if (!device || bluetoothAdd.phase === 'pairing') return;
+  clearTimeout(bluetoothScanTimer);
+  setBluetoothAdd({ phase: 'pairing', message: '', target: mac });
+  spawnBluetoothHelper().stdin.write(`pair ${mac}\n`);
+}
+function handleBluetoothEvent(event) {
+  if (event.event === 'devices' && bluetoothAdd.phase === 'scanning') setBluetoothAdd({ devices: event.devices.filter(device => BLUETOOTH_ADDRESS.test(device.mac)).slice(0, 12).map(({ mac, name }) => ({ mac, name: String(name).slice(0, 80) })) });
+  if (event.event === 'error') stopBluetoothHelper();
+  if (event.event === 'error') setBluetoothAdd({ phase: 'error', message: String(event.message) });
+  if (event.event === 'paired') bluetoothHelper = null; // il s'arrête de lui-même : sa fin n'est pas une erreur
+  if (event.event === 'paired') finishBluetoothPairing(event.mac).catch(error => { log(`bluetooth output failure ${error.message}`); setBluetoothAdd({ phase: 'error', message: error.message }); });
+}
+async function finishBluetoothPairing(mac) {
+  const name = bluetoothAdd.devices.find(device => device.mac === mac)?.name || 'L’appareil';
+  bluetoothCache.at = 0;
+  // Jumelé et connecté : sa sortie apparaît en quelques secondes. Sinon, connexion habituelle.
+  const id = await waitBluetoothSink(mac, 12) || `bt:${mac}`;
+  await setAudioOutput(id);
+  setBluetoothAdd({ phase: 'done', message: `${name} est prêt : le son sort dessus.`, target: mac });
+  sendToast(`${name} est prêt : le son sort dessus.`);
+}
+async function waitBluetoothSink(mac, attempts) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const sink = (await audioState()).sinks.find(item => sinkMatchesDevice(item, mac));
     if (sink) return sink.id;
     await new Promise(resolve => setTimeout(resolve, 500));
   }
-  throw new Error('L’appareil est connecté mais ne propose pas de sortie audio.');
+  return null;
 }
 // pactl subscribe signale chaque changement : nouveau casque, sortie, volume, quelle qu'en soit l'origine.
 function watchAudio() {
@@ -712,7 +802,7 @@ async function writePanelState() {
   const [source, audio] = await Promise.all([mediaSource(), audioOutputs()]);
   panelSource = source?.id || null;
   const media = source ? { app: appById(source.id)?.name || '', title: source.info.title, artist: source.info.artist, artwork: await cacheArtwork(source.info.artwork), position: Math.max(0, Number(source.info.position) || 0), duration: Math.max(0, Number(source.info.duration) || 0), playing: !!source.info.playing } : null;
-  atomicWrite(PANEL_STATE_FILE, JSON.stringify({ media, audio: { volume: audio.volume, muted: audio.muted, outputs: audio.sinks.map(({ id, name, detail, kind, headset, active }) => ({ id, name, detail, kind, headset, active })), bluetooth: audio.bluetooth.map(({ id, name }) => ({ id, name })) }, updatedAt: Date.now() }));
+  atomicWrite(PANEL_STATE_FILE, JSON.stringify({ media, audio: { volume: audio.volume, muted: audio.muted, outputs: audio.sinks.map(({ id, name, detail, kind, headset, active }) => ({ id, name, detail, kind, headset, active })), bluetooth: audio.bluetooth.map(({ id, name }) => ({ id, name })) }, bluetoothAdd, updatedAt: Date.now() }));
 }
 function startPanelUpdates() {
   clearInterval(panelTimer);
@@ -761,17 +851,8 @@ function tvRestore(place) {
   if (place?.kind === 'app' && allApps().some(item => item.id === place.id)) return launch(place.id);
   tvShowShell(place?.kind === 'settings' ? 'settings' : 'home');
 }
-function toggleNavPeek() {
-  if (artMode || !layerNavProcess || layerNavProcess.killed) return;
-  layerNavProcess.kill('SIGHUP');
-}
-function closeNavPeek() {
-  if (!navPeekOpen) return;
-  navPeekOpen = false;
-  toggleNavPeek();
-}
 function tvHomePress() {
-  closeNavPeek();
+  if (panelOpen) sendLayer({ op: 'close' });
   if (activeId || shellPage === 'settings') {
     const from = tvCurrentPlace();
     tvShowShell('home');
@@ -783,7 +864,7 @@ function tvHomePress() {
   if (target) tvRestore(target);
 }
 function tvSettingsPress() {
-  closeNavPeek();
+  if (panelOpen) sendLayer({ op: 'close' });
   if (!activeId && shellPage === 'settings') {
     const target = tvReturnSettings;
     tvReturnSettings = null;
@@ -794,7 +875,7 @@ function tvSettingsPress() {
   tvReturnSettings = from;
 }
 async function tvBack() {
-  if (navPeekOpen) return closeNavPeek();
+  if (panelOpen) return sendLayer({ op: 'back' });
   if (keyboardShown) { hideKeyboard({ refocus: true }); return; }
   if (nativeProcess || !mainWindow || mainWindow.isDestroyed()) return;
   const view = activeId && views.get(activeId);
@@ -821,7 +902,9 @@ async function tvPlayPause() {
   playerctl('play-pause');
 }
 function tvContext() {
+  if (panelOpen) return;
   const view = activeId && views.get(activeId);
+  if (!view && !nativeProcess) return void mainWindow?.webContents.send('tv-context');
   if (view && !view.webContents.isDestroyed()) view.webContents.executeJavaScript('window.__raspyTv?.context?.()', true).catch(() => {});
 }
 function focusCurrentPlace() {
@@ -831,24 +914,28 @@ function focusCurrentPlace() {
 }
 function handleLayerNavCommand(command) {
   if (!command || typeof command !== 'object') return;
-  // Avant l'ouverture, l'état est préparé (0,7 s au plus) : la lecture en cours s'affiche d'emblée.
+  // Le panneau s'ouvre aussitôt ; son état arrive juste après (voir startPanelUpdates).
   if (command.action === 'tv-state') return void writePanelState().catch(error => log(`panel state failure ${error.message}`));
-  if (command.action === 'tv-panel') { if (panelOpen) return sendLayer({ op: 'panel' }); return void Promise.race([writePanelState().catch(() => {}), new Promise(resolve => setTimeout(resolve, 700))]).then(() => sendLayer({ op: 'panel' })); }
+  if (command.action === 'tv-panel') { if (panelOpen) return sendLayer({ op: 'panel' }); return sendLayer({ op: 'panel' }); }
   if (command.action === 'tv-panel-state') { panelOpen = command.open === true; if (panelOpen) startPanelUpdates(); else { stopPanelUpdates(); focusCurrentPlace(); } return; }
   if (command.action === 'media' && typeof command.op === 'string') return void mediaCommand(command.op, command.value).catch(error => log(`media command failure ${error.message}`));
   if (command.action === 'volume-set' && Number.isFinite(Number(command.value))) return void setSystemVolume(command.value).then(result => { systemVolume = result.volume; systemMuted = result.muted; writeLayerNavState(); if (panelOpen) writePanelState().catch(() => {}); }).catch(error => log(`volume set failure ${error.message}`));
+  if (command.action === 'input-mode') { if (padConnected !== (command.pad === true)) { padConnected = command.pad === true; emitState(); } return; }
+  if (command.action === 'volume-mute' || command.action === 'tv-mute') return void execChecked(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', 'toggle']).then(refreshAudio).catch(error => log(`mute failure ${error.message}`));
   if (command.action === 'audio-output' && typeof command.id === 'string' && command.id.length <= 300) return void setAudioOutput(command.id).then(() => { if (panelOpen) writePanelState().catch(() => {}); }).catch(error => { sendToast(error.message || 'Sortie audio indisponible'); log(`audio output failure ${error.message}`); });
+  if (command.action === 'bluetooth-scan') return command.on === true ? startBluetoothScan() : stopBluetoothScan();
+  if (command.action === 'bluetooth-pair' && typeof command.mac === 'string') return pairBluetooth(command.mac);
   // Alimentation demandée depuis le panneau, après confirmation : seules ces deux commandes existent.
   if (command.action === 'system-power' && (command.op === 'reboot' || command.op === 'poweroff')) { log(`system power ${command.op} requested from panel`); return void execChecked(['sudo', '-n', 'systemctl', command.op]).catch(error => { log(`system power ${command.op} failure ${error.message}`); sendToast(/password|mot de passe|not allowed|sudoers/i.test(error.message) ? 'Droits administrateur requis pour cette action.' : 'Action système impossible.'); }); }
-  if (command.action === 'nav-peek') { navPeekOpen = command.open === true; if (!navPeekOpen) focusCurrentPlace(); return; }
   if (command.action === 'tv-home') return tvHomePress();
   if (command.action === 'tv-settings') return tvSettingsPress();
   if (command.action === 'tv-back') return void tvBack().catch(error => log(`tv back failure ${error.message}`));
   if (command.action === 'tv-play-pause') return void tvPlayPause().catch(error => log(`tv play failure ${error.message}`));
   if (command.action === 'tv-context') return tvContext();
-  if (command.action === 'tv-nav-peek') return toggleNavPeek();
+  if (command.action === 'tv-nav-peek') return sendLayer({ op: 'panel' });
   if (command.action === 'noutube-import-session') return void importYouTubeSession().catch(error => log(`youtube session import failure ${error.message}`));
   if (command.action === 'home') return showHome();
+  if (command.action === 'art' || command.action === 'aquarium') { showHome(); mainWindow.webContents.send('navigate', command.action); return; }
   if (command.action === 'settings') { showHome(); mainWindow.webContents.send('navigate', 'settings'); return; }
   if (command.action === 'moonlight') { if (!nativeProcess) launchNativeMoonlight(); return; }
   if (command.action === 'moonlight-game' && typeof command.name === 'string' && command.name.length <= 200) {
@@ -867,7 +954,7 @@ function spawnLayerNav() {
   layerNavProcess = spawn('/usr/bin/python3', [path.join(APP_DIR, 'layer-nav.py'), NAV_SOCKET, NAV_STATE_FILE, LAYER_SOCKET, PANEL_STATE_FILE], { env: process.env, stdio: ['ignore', 'ignore', 'pipe'] });
   layerNavProcess.stderr.on('data', data => log(`layer nav: ${String(data).trim()}`));
   layerNavProcess.once('error', error => log(`layer nav launch failure ${error.message}`));
-  layerNavProcess.once('exit', () => { layerNavProcess = null; navPeekOpen = false; if (panelOpen) { panelOpen = false; stopPanelUpdates(); } if (!quitting) setTimeout(spawnLayerNav, 1500); });
+  layerNavProcess.once('exit', () => { layerNavProcess = null; if (panelOpen) { panelOpen = false; stopPanelUpdates(); } if (!quitting) setTimeout(spawnLayerNav, 1500); });
 }
 function startLayerNav() {
   try { fs.unlinkSync(NAV_SOCKET); } catch {}
@@ -891,11 +978,12 @@ function createWindow() {
   mainWindow.webContents.session.webRequest.onBeforeSendHeaders({ urls: [`${JELLYFIN}/Items/*/Images/*`] }, (details, callback) => { if (jellyfinAuthHeader) details.requestHeaders.Authorization = jellyfinAuthHeader; callback({ requestHeaders: details.requestHeaders }); });
   mainWindow.loadFile('index.html');
   mainWindow.on('resize', () => { positionNav(); positionKeyboard(); if (activeId && views.get(activeId)) views.get(activeId).setBounds(viewBounds()); if (loadingView?.getBounds().width) loadingView.setBounds(viewBounds()); });
-  mainWindow.webContents.on('before-input-event', (event, input) => { if (keyboardNavInput(event, input, mainWindow.webContents)) return; if (input.key === 'Home') { event.preventDefault(); showHome(); } if (input.key === 'Escape' && activeId) { event.preventDefault(); showHome(); } });
+  mainWindow.webContents.on('input-event', (_event, input) => { if (artMode && input.type === 'mouseMove') pointerMoved(); });
+  mainWindow.webContents.on('before-input-event', (event, input) => { if (input.type === 'keyDown' && input.code === 'Escape' && [...(input.key || '')].length === 1 && keyboardShown && keyboardTarget === mainWindow.webContents) { hideKeyboard(); keyboardSuppressUntil = Date.now() + 4000; } if (keyboardNavInput(event, input, mainWindow.webContents)) return; if (input.key === 'Home') { event.preventDefault(); showHome(); } if (input.key === 'Escape' && activeId) { event.preventDefault(); showHome(); } });
   createKeyboard(); createLoadingView(); startLayerNav();
 }
 // L'arrêt ferme les vues une à une : leurs événements de fermeture ne doivent plus rien déclencher.
-app.on('before-quit', () => { quitting = true; audioWatcher?.kill(); stopPanelUpdates(); });
+app.on('before-quit', () => { quitting = true; stopBluetoothHelper(); audioWatcher?.kill(); stopPanelUpdates(); });
 app.on('window-all-closed', () => app.quit()); app.on('will-quit', () => { quitting = true; globalShortcut.unregisterAll(); stopNativeMoonlight(); for (const serviceSession of configuredSessions) { try { serviceSession.flushStorageData(); } catch {} } if (layerNavProcess && !layerNavProcess.killed) layerNavProcess.kill('SIGTERM'); navControlServer?.close(); try { fs.unlinkSync(NAV_SOCKET); } catch {} });
 ipcMain.handle('state:get', event => { requireShellSender(event); return state(); });
 ipcMain.handle('home:show', event => { requireShellSender(event); return showHome(); });
@@ -919,8 +1007,29 @@ ipcMain.handle('system:stats', event => { requireMainSender(event); return stats
 ipcMain.handle('settings:save', (event, patch) => { requireMainSender(event); if (!patch || typeof patch !== 'object') throw new Error('Réglages invalides'); config = safeConfig({ ...config, ...patch }); saveConfig(); return state(); });
 ipcMain.handle('jellyfin:hero', (event, force) => { requireMainSender(event); return jellyfinHero(force === true); });
 ipcMain.handle('jellyfin:play', (event, id) => { requireMainSender(event); return playJellyfin(id); });
+// Les pixels d'une image locale ne sont pas lisibles depuis une page file:// : l'accueil 3D les reçoit ici.
+// Seules les images que RaspyTV affiche déjà sont servies : ses icônes, celles des raccourcis, les jaquettes des jeux.
+const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+async function imageData(source) {
+  if (typeof source !== 'string' || !source || source.length > 2048) return null;
+  const known = allApps().some(item => item.icon === source) || (moonlightCache?.games || []).some(game => game.boxart === source) || /^assets\/(icons|aquarium)\/[\w.-]+$/.test(source);
+  if (!known) return null;
+  if (/^https?:/.test(source)) {
+    const response = await fetch(source, { signal: AbortSignal.timeout(8000) }), type = (response.headers.get('content-type') || '').split(';')[0];
+    if (!response.ok || !type.startsWith('image/')) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return bytes.length > 6 * 1024 * 1024 ? null : `data:${type};base64,${bytes.toString('base64')}`;
+  }
+  const file = source.startsWith('file:') ? fileURLToPath(source) : path.resolve(APP_DIR, source);
+  const bytes = await fs.promises.readFile(file), sniffed = bytes[0] === 0x89 ? 'image/png' : bytes[0] === 0xff ? 'image/jpeg' : null, type = sniffed || IMAGE_TYPES[path.extname(file).toLowerCase()];
+  return !type || bytes.length > 6 * 1024 * 1024 ? null : `data:${type};base64,${bytes.toString('base64')}`;
+}
+ipcMain.on('panel:open', event => { if (event.sender === mainWindow?.webContents && !panelOpen) sendLayer({ op: 'panel' }); });
+ipcMain.handle('image:data', (event, source) => { requireMainSender(event); return imageData(source).catch(error => { log(`image data failure ${error.message}`); return null; }); });
 ipcMain.handle('network:status', event => { requireMainSender(event); return networkStatus(); });
 ipcMain.handle('audio:get', event => { requireShellSender(event); return audioOutputs(); });
+ipcMain.on('bluetooth:scan', (event, on) => { requireMainSender(event); on === true ? startBluetoothScan() : stopBluetoothScan(); });
+ipcMain.on('bluetooth:pair', (event, mac) => { requireMainSender(event); if (typeof mac === 'string') pairBluetooth(mac); });
 ipcMain.handle('audio:output', (event, id) => { requireMainSender(event); if (typeof id !== 'string' || id.length > 300) throw new Error('Sortie audio invalide'); return setAudioOutput(id); });
 ipcMain.handle('audio:volume', async (event, value) => { requireShellSender(event); const result = await setSystemVolume(value); systemVolume = result.volume; writeLayerNavState(); return result; });
 ipcMain.handle('audio:adjust', async (event, delta) => { requireShellSender(event); const result = await changeSystemVolume(delta); systemVolume = result.volume; writeLayerNavState(); return result; });

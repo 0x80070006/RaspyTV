@@ -14,7 +14,7 @@
   // Une tuile contient souvent plusieurs liens : on saute de tuile en tuile, pas de lien en lien.
   const TILE = '.card,.listItem,ytd-rich-item-renderer,ytd-video-renderer,ytd-grid-video-renderer,ytd-compact-video-renderer,[data-testid*="card"],[data-testid="tracklist-row"]';
   const DIALOG = 'dialog[open],[role="dialog"],[aria-modal="true"],.dialog.opened,tp-yt-paper-dialog:not([aria-hidden="true"]),ytd-popup-container tp-yt-iron-dropdown:not([aria-hidden="true"])';
-  const SEARCH = 'input[type=search],input[name=search_query],input[name=q],[data-testid="search-input"],[role=searchbox]';
+  const SEARCH = 'input[type=search],input[name=search_query],input[name=q],[data-testid="search-input"],[role=searchbox],ytmusic-search-box input';
   const SEARCH_BUTTON = '.headerSearchButton,[aria-label*="search" i],[aria-label*="recherch" i],a[href*="search"]';
   const EDITABLE = 'input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range]),textarea,[contenteditable=true],[role=textbox]';
   const DIRECTIONS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
@@ -129,8 +129,19 @@
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
+  // YouTube remet la sélection sur le menu de gauche après une recherche : la première flèche
+  // sur une nouvelle page de résultats va donc droit au premier résultat.
+  const RESULT = 'ytd-video-renderer,ytmusic-card-shelf-renderer button,ytmusic-responsive-list-item-renderer';
+  let lastMoveUrl = '';
+
   function move(direction) {
     const items = candidates();
+    const newPage = lastMoveUrl !== location.href;
+    lastMoveUrl = location.href;
+    if (newPage && onHost('youtube.com') && /^\/(results|search)/.test(location.pathname)) {
+      const result = items.find(el => el.closest(RESULT));
+      if (result) { focusOn(result); return true; }
+    }
     const current = items.includes(document.activeElement) ? document.activeElement : null;
     if (!current) {
       const visible = items.filter(el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; });
@@ -241,8 +252,30 @@
       if (video) { revealControls(video); return 'controls'; }
       const field = [...document.querySelectorAll(SEARCH)].find(isUsable);
       if (field) { focusOn(field); passingThrough = null; console.info('__RASPY_OSK_OPEN__'); return 'search'; }
+      // Jellyfin : d'autres boutons de l'en-tête (roulette, tournoi) reprennent la classe de la loupe,
+      // on ouvre donc la page de recherche par son adresse, puis on attend son champ.
+      if (isJellyfin()) {
+        if (!location.hash.startsWith('#/search')) location.hash = '#/search';
+        const started = Date.now();
+        const wait = setInterval(() => {
+          const input = [...document.querySelectorAll('.searchfields-txtSearch')].find(isUsable);
+          if (input) { clearInterval(wait); focusOn(input); passingThrough = null; console.info('__RASPY_OSK_OPEN__'); }
+          else if (Date.now() - started > 6000 || !location.hash.startsWith('#/search')) clearInterval(wait);
+        }, 150);
+        return 'search';
+      }
       const button = [...document.querySelectorAll(SEARCH_BUTTON)].find(isUsable);
-      if (button) { focusOn(button); button.click(); return 'search'; }
+      if (button) {
+        focusOn(button); button.click();
+        // Le bouton n'est parfois que le cadre du champ : on attend le vrai champ pour y écrire.
+        const started = Date.now();
+        const wait = setInterval(() => {
+          const input = editable(document.activeElement) ? document.activeElement : [...document.querySelectorAll(SEARCH)].find(isUsable);
+          if (input) { clearInterval(wait); focusOn(input); passingThrough = null; console.info('__RASPY_OSK_OPEN__'); }
+          else if (Date.now() - started > 3000) clearInterval(wait);
+        }, 150);
+        return 'search';
+      }
       return false;
     },
   };

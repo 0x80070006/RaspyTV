@@ -1,0 +1,62 @@
+/* Accueil « Bobine » : une salle noire, une lampe, et l'ambre des inscriptions marginales de la pellicule. */
+@font-face{font-family:Archivo;src:url(assets/fonts/Archivo.ttf);font-weight:100 900;font-stretch:62% 125%}
+#bobine{--lamp:#fff3df;--edge:#ffae3d;--dim:rgba(255,243,223,.64);--u:calc(min(100vw,177.78vh)/1920);position:fixed;inset:0;z-index:2;background:#000;color:var(--lamp);font-family:Archivo,sans-serif;overflow:hidden}
+#bobine[hidden]{display:none}
+#bobine-stage{position:absolute;inset:0;margin:auto;width:calc(1920*var(--u));height:calc(1080*var(--u));overflow:hidden}
+#bobine canvas{position:absolute;inset:0;width:100%;height:100%}
+#bobine .ui{position:absolute;inset:0;transition:opacity .3s}
+#bobine.open .ui{opacity:0}
+#bobine .top{position:absolute;top:calc(50*var(--u));left:calc(84*var(--u));right:calc(84*var(--u));display:flex;justify-content:space-between;align-items:baseline;font-size:calc(26*var(--u))}
+#bobine .panel-hint{display:flex;align-items:center;gap:calc(14*var(--u));cursor:pointer}
+#bobine .panel-hint i{font-style:normal;font-weight:700;font-size:calc(17*var(--u));padding:calc(5*var(--u)) calc(14*var(--u));border-radius:calc(20*var(--u));border:calc(2*var(--u)) solid var(--lamp);background:#1f1b19}
+#bobine .top time{font-weight:600;font-stretch:112%;font-size:calc(46*var(--u));font-variant-numeric:tabular-nums;margin-left:calc(28*var(--u))}
+#bobine-date{color:var(--dim);white-space:pre}
+#bobine-alert{color:var(--edge);font-weight:600;margin-right:calc(28*var(--u))}
+#bobine-rows{position:absolute;right:calc(84*var(--u));bottom:calc(76*var(--u));text-align:right;font-size:calc(27*var(--u));line-height:1.75;font-weight:500;text-shadow:0 0 calc(14*var(--u)) #000,0 0 calc(4*var(--u)) #000}
+#bobine-rows div{color:var(--dim);transition:color .2s}
+#bobine-rows div.on{color:var(--edge);font-weight:700}
+#bobine-title{position:absolute;left:calc(84*var(--u));bottom:calc(76*var(--u));width:calc(1270*var(--u))}
+#bobine h1{margin:0;color:var(--lamp);font-family:Archivo,sans-serif;font-weight:800;font-stretch:118%;font-size:calc(88*var(--u));line-height:1;letter-spacing:-.022em;text-wrap:balance;transform-origin:0 100%;text-shadow:0 calc(2*var(--u)) calc(30*var(--u)) rgba(0,0,0,.75)}
+#bobine h1.long{font-size:calc(66*var(--u))}
+#bobine-title p{display:none;margin:calc(20*var(--u)) 0 0;width:calc(1080*var(--u));font-size:calc(30*var(--u));line-height:1.4;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden;color:var(--lamp)}
+#bobine-title.detail p{display:-webkit-box}
+/* Le résumé se lit sur un fond assombri, pas sur les images. */
+#bobine .veil{position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.94) 30%,rgba(0,0,0,.6) 65%,transparent);opacity:0;transition:opacity .25s;pointer-events:none}
+#bobine:has(#bobine-title.detail) .veil{opacity:1}
+#bobine .act{display:flex;gap:calc(30*var(--u));align-items:center;margin-top:calc(26*var(--u));font-size:calc(28*var(--u));font-weight:500}
+#bobine .act b,#bobine .act .second{display:flex;align-items:center;gap:calc(14*var(--u));white-space:nowrap}
+#bobine .act b{background:var(--lamp);color:#160c04;font-weight:700;padding:calc(10*var(--u)) calc(28*var(--u)) calc(10*var(--u)) calc(12*var(--u));border-radius:calc(30*var(--u))}
+#bobine .pad{width:calc(38*var(--u));height:calc(38*var(--u));flex:none}
+#bobine .meta{color:var(--dim)}
+#bobine-title.in h1{animation:bobine-unsqueeze .5s cubic-bezier(.16,1,.3,1)}
+#bobine-title.in .act{animation:bobine-show .4s}
+@keyframes bobine-unsqueeze{from{transform:scaleX(.5);opacity:0}}
+@keyframes bobine-show{from{opacity:0}}
+html.reduce #bobine-title.in h1,html.reduce #bobine-title.in .act{animation:none}
+/* Tant que la bobine est à l'écran, l'ancien décor ne doit rien dessiner dessous. */
+body.is-bobine #app,body.is-bobine #background-video,body.is-bobine .aurora,body.is-bobine .background-scrim{display:none}
+/* Réglages et fenêtres dans la même palette. */
+html.film{--tv-accent:#ffae3d;--accent:#ffae3d}
+html.film[data-theme=dark]{--raspy-bg:#0b0806;--bg:#0b0806;--text:#fff3df;--muted:#b8ac99}
+html.film body,html.film button,html.film select,html.film input{font-family:Archivo,sans-serif}
+html.film[data-theme=dark] .switch input:checked+.switch-track::after{background:#160c04}
+
+/* Avec la manette : le dessin de ses boutons. Sans elle : de vrais boutons, qui réagissent au pointeur. */
+#bobine .ico{width:calc(28*var(--u));height:calc(28*var(--u));flex:none}
+#bobine.has-pad .panel-hint .ico,#bobine.no-pad .panel-hint i{display:none}
+#bobine [role=button],#bobine-rows div{cursor:pointer}
+#bobine .act b:hover{background:#fff}
+#bobine-rows div:hover{color:var(--lamp)}
+#bobine-rows div.on:hover{color:var(--edge)}
+#bobine.no-pad .act b{padding-left:calc(24*var(--u))}
+#bobine.no-pad .act .second,#bobine.no-pad .panel-hint{padding:calc(10*var(--u)) calc(26*var(--u));border-radius:calc(32*var(--u));background:rgba(255,243,223,.13);font-weight:600}
+#bobine.no-pad .panel-hint{margin-left:calc(-10*var(--u))}
+#bobine.no-pad .act b,#bobine.no-pad .act .second{min-height:calc(58*var(--u))}
+#bobine.no-pad .act .second:hover,#bobine.no-pad .panel-hint:hover{background:rgba(255,243,223,.24)}
+/* Les flèches n'apparaissent que si la souris bouge : au téléphone, la croix suffit. */
+#bobine .step{position:absolute;top:calc(400*var(--u));width:calc(84*var(--u));height:calc(84*var(--u));border-radius:50%;background:rgba(11,8,6,.82);display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .2s}
+#bobine .step.prev{left:calc(676*var(--u))}#bobine .step.next{left:calc(1458*var(--u))}
+#bobine .step svg{width:44%;fill:none;stroke:var(--lamp);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#bobine .step:hover{background:var(--lamp)}#bobine .step:hover svg{stroke:#160c04}
+#bobine.mouse .step{opacity:1;pointer-events:auto}
+#bobine:not(.mouse),#bobine:not(.mouse) *{cursor:none!important}
